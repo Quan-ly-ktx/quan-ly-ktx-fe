@@ -12,45 +12,55 @@ function renderUserPage() {
 }
 
 describe('UserPage Portal', () => {
-  it('renders default My Room tab with correct room code', () => {
+  it('renders default My Room tab with correct room code and tenant info', () => {
     renderUserPage();
-    expect(screen.getByText('Xin chào, Nam')).toBeInTheDocument();
-    expect(screen.getByText('P.302')).toBeInTheDocument();
-    expect(screen.getByText('HD-2026-0187')).toBeInTheDocument();
+    expect(screen.getAllByText(/Nguyễn Văn An/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Phòng 101 · G01/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Hợp đồng đang hiệu lực')).toBeInTheDocument();
+    expect(screen.getByText('HD-2025-09-001')).toBeInTheDocument();
   });
 
   it('switches between tabs accurately', () => {
     renderUserPage();
 
     // Switch to Hóa đơn
-    fireEvent.click(screen.getByRole('button', { name: /Hóa đơn/i }));
-    expect(screen.getByText('Hóa đơn của tôi')).toBeInTheDocument();
-    expect(screen.getByText('HD-2611-0187')).toBeInTheDocument();
+    const invoiceBtns = screen.getAllByRole('button', { name: /Hóa đơn/i });
+    fireEvent.click(invoiceBtns[0]);
+    expect(screen.getByRole('heading', { name: 'Hóa đơn tiền phòng & Dịch vụ' })).toBeInTheDocument();
 
     // Switch to Phương tiện
-    fireEvent.click(screen.getByRole('button', { name: /Phương tiện/i }));
-    expect(screen.getByText('Quản lý phương tiện cá nhân')).toBeInTheDocument();
-    expect(screen.getByText('59-X3 789.12')).toBeInTheDocument();
+    const vehicleBtns = screen.getAllByRole('button', { name: /Phương tiện/i });
+    fireEvent.click(vehicleBtns[0]);
+    expect(screen.getByRole('heading', { name: 'Phương tiện & Thẻ gửi xe' })).toBeInTheDocument();
+    expect(screen.getByText('29B1-889.92')).toBeInTheDocument();
 
     // Switch to Báo hỏng vật tư
-    fireEvent.click(screen.getByRole('button', { name: /Báo hỏng vật tư/i }));
-    expect(screen.getByRole('heading', { name: 'Báo hỏng vật tư' })).toBeInTheDocument();
-    expect(screen.getByText('Phiếu của phòng')).toBeInTheDocument();
+    const reportBtns = screen.getAllByRole('button', { name: /Báo hỏng vật tư/i });
+    fireEvent.click(reportBtns[0]);
+    expect(screen.getByRole('heading', { name: 'Báo hỏng trang thiết bị' })).toBeInTheDocument();
+    expect(screen.getByText('+ Báo hỏng thiết bị')).toBeInTheDocument();
+
+    // Switch to Vi phạm nội quy
+    const violationBtns = screen.getAllByRole('button', { name: /Vi phạm nội quy/i });
+    fireEvent.click(violationBtns[0]);
+    expect(screen.getByRole('heading', { name: 'Biên bản Vi phạm Nội quy' })).toBeInTheDocument();
   });
 
-  it('opens and closes Extend Contract modal', () => {
+  it('opens and closes Report Maintenance modal', () => {
     renderUserPage();
 
-    const extendBtn = screen.getByRole('button', { name: /Gửi yêu cầu gia hạn/i });
-    fireEvent.click(extendBtn);
+    // Switch to Báo hỏng vật tư tab
+    const reportBtns = screen.getAllByRole('button', { name: /Báo hỏng vật tư/i });
+    fireEvent.click(reportBtns[0]);
 
-    expect(screen.getByText('Gia hạn cư trú')).toBeInTheDocument();
-    expect(
-      screen.getByText(/Gia hạn thêm 1 năm \(01\/09\/2027 – 01\/09\/2028\)/i)
-    ).toBeInTheDocument();
+    // Open Modal via button
+    const reportModalBtn = screen.getByRole('button', { name: /Gửi báo hỏng mới/i });
+    fireEvent.click(reportModalBtn);
 
-    // Close modal
+    expect(screen.getByPlaceholderText(/VD: Rò rỉ nước dưới bồn rửa mặt/i)).toBeInTheDocument();
+
+    // Close Modal
     fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
-    expect(screen.queryByText(/Gia hạn thêm 1 năm/i)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/VD: Rò rỉ nước dưới bồn rửa mặt/i)).not.toBeInTheDocument();
   });
 });

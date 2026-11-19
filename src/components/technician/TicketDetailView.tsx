@@ -1,398 +1,216 @@
-import { useState, useRef } from 'react';
-import {
-  ChevronLeft,
-  Check,
-  Camera,
-  Plus,
-  Trash2,
-  Clock,
-  Phone,
-  Image as ImageIcon,
-  CheckCircle2,
-} from 'lucide-react';
-import type { TechnicianTicket, ReplacementPart } from './types';
+import { useState } from "react";
+import { Icon } from "../common/Icons";
+import { PriorityTag, Button } from "../common/UIElements";
+import { money, updateTicket } from "../../services/mockData";
+import type { Ticket, RepairMaterial } from "../../types";
 
-interface TicketDetailViewProps {
-  ticket: TechnicianTicket;
-  onBack: () => void;
-  onSubmitResolution: (ticketId: string, data: {
-    note: string;
-    parts: ReplacementPart[];
-    photoUrl?: string;
-  }) => void;
+function getCompletedTimestamp(): string {
+  return new Date().toISOString().replace("T", " ").slice(0, 16);
 }
 
-export default function TicketDetailView({
+export function TicketDetailView({
   ticket,
   onBack,
-  onSubmitResolution,
-}: TicketDetailViewProps) {
-  const [resolutionNote, setResolutionNote] = useState(ticket.resolutionNote || '');
-  const [parts, setParts] = useState<ReplacementPart[]>(ticket.parts || []);
-  const [afterPhoto, setAfterPhoto] = useState<string | null>(ticket.resolutionImageUrl || null);
-  const [viewTenantImage, setViewTenantImage] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  showToast,
+}: {
+  ticket: Ticket;
+  onBack: () => void;
+  showToast: (m: string) => void;
+}) {
+  const [materials, setMaterials] = useState<RepairMaterial[]>(ticket.materials || ticket.parts || []);
+  const [matName, setMatName] = useState("");
+  const [matPrice, setMatPrice] = useState("85000");
+  const [matQty, setMatQty] = useState(1);
+  const [resolution, setResolution] = useState(ticket.resolution || "");
+  const [submitting, setSubmitting] = useState(false);
 
-  const addPart = () => {
-    setParts((prev) => [
-      ...prev,
-      {
-        id: `p-${Date.now()}`,
-        name: '',
-        unitPrice: 0,
-        quantity: 1,
-      },
-    ]);
+  const totalMaterialCost = materials.reduce((sum, m) => sum + m.unitPrice * m.quantity, 0);
+
+  const handleStartWorking = () => {
+    updateTicket(ticket.id, { status: "Đang xử lý" });
+    showToast(`Đã bắt đầu xử lý phiếu ${ticket.id}`);
   };
 
-  const removePart = (id: string) => {
-    setParts((prev) => prev.filter((p) => p.id !== id));
-  };
-
-  const updatePart = (id: string, field: keyof ReplacementPart, value: string | number) => {
-    setParts((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, [field]: value } : p))
-    );
-  };
-
-  const totalCost = parts.reduce((sum, p) => sum + (p.unitPrice || 0) * (p.quantity || 1), 0);
-
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setAfterPhoto(URL.createObjectURL(file));
+  const handleAddMaterial = () => {
+    if (!matName.trim()) {
+      showToast("Vui lòng nhập tên vật tư / linh kiện.");
+      return;
     }
+    const numPrice = Number(matPrice.replace(/\D/g, "")) || 0;
+    setMaterials([...materials, { name: matName.trim(), unitPrice: numPrice, quantity: matQty }]);
+    setMatName("");
+    setMatPrice("100000");
+    setMatQty(1);
+    showToast("Đã thêm linh kiện vào danh mục thay thế.");
   };
 
-  const isFormValid = resolutionNote.trim().length >= 10;
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isFormValid) return;
-
-    onSubmitResolution(ticket.id, {
-      note: resolutionNote,
-      parts,
-      photoUrl: afterPhoto || undefined,
+  const handleCompleteTicket = () => {
+    setSubmitting(true);
+    updateTicket(ticket.id, {
+      status: "Hoàn thành",
+      resolution: resolution.trim() || "Đã hoàn thành sửa chữa và nghiệm thu an toàn.",
+      materials,
+      parts: materials,
+      cost: totalMaterialCost,
+      completedAt: getCompletedTimestamp(),
     });
+    setSubmitting(false);
+    showToast(`Đã hoàn tất phiếu sự cố ${ticket.id}`);
+    onBack();
   };
 
   return (
-    <div className="space-y-4 pb-20 md:pb-8 max-w-2xl mx-auto">
-      {/* Top Bar with Back Arrow */}
-      <div className="flex items-center gap-3 py-2 border-b border-slate-100">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Quay lại"
-          className="grid size-9 place-items-center rounded-xl text-slate-600 hover:bg-slate-100 transition-colors"
-        >
-          <ChevronLeft className="size-6" />
-        </button>
-        <div>
-          <span className="font-mono text-xs font-bold text-slate-400 leading-none">
-            {ticket.code}
-          </span>
-          <h1 className="font-heading text-base font-bold text-slate-900 leading-tight">
-            Chi tiết công việc
-          </h1>
-        </div>
-      </div>
+    <div className="p-4 text-xs space-y-3 font-sans">
+      <button
+        type="button"
+        onClick={onBack}
+        className="flex items-center gap-1 text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
+      >
+        <Icon name="chevron" className="size-3.5 rotate-180" />
+        <span>Quay lại danh sách</span>
+      </button>
 
-      {/* Ticket Summary Card */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-4">
-        {/* Badges */}
+      {/* Ticket Details */}
+      <div className="rounded-sm border border-slate-200 bg-white p-4 shadow-xs space-y-2">
         <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-3 py-0.5 text-xs font-bold text-white shadow-2xs">
-            <span className="size-1.5 rounded-full bg-white animate-pulse" />
-            {ticket.priority}
+          <span className="font-mono text-2xs font-bold text-slate-400">{ticket.id}</span>
+          <PriorityTag priority={ticket.priority} />
+        </div>
+        <h2 className="text-sm font-bold text-slate-900">{ticket.title}</h2>
+        <div className="flex flex-wrap gap-2 text-2xs text-slate-500">
+          <span className="rounded-xs bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+            Phòng {ticket.room} {ticket.bed ? `· Giường ${ticket.bed}` : ""}
           </span>
-          <span className="rounded-md bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
-            {ticket.status === 'in_progress' ? 'Đang xử lý' : ticket.status === 'completed' ? 'Hoàn thành' : 'Mới giao'}
-          </span>
+          <span className="rounded-xs bg-slate-100 px-2 py-0.5">{ticket.category}</span>
+          <span className="rounded-xs bg-slate-100 px-2 py-0.5">{ticket.createdAt}</span>
         </div>
+        <p className="text-xs leading-relaxed text-slate-600 bg-slate-50 p-2.5 rounded-xs border border-slate-100">
+          {ticket.description}
+        </p>
 
-        {/* Room & Bed Pill + Code */}
-        <div className="flex items-center justify-between">
-          <div className="inline-flex items-center rounded-lg bg-slate-900 px-3 py-1 font-mono text-xs font-bold text-white">
-            {ticket.roomCode} · Giường {ticket.bedCode || 'Chung'}
-          </div>
-          <span className="font-mono text-xs text-slate-400 font-semibold">{ticket.code}</span>
-        </div>
-
-        {/* Title & Description */}
-        <div>
-          <h2 className="font-heading text-lg font-bold text-slate-900 leading-snug">
-            {ticket.title}
-          </h2>
-          <p className="mt-2 text-xs leading-relaxed text-slate-600 font-normal">
-            {ticket.description}
-          </p>
-        </div>
-
-        {/* Tenant Card */}
-        <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-          <div className="flex items-center gap-3">
-            <div className="grid size-9 place-items-center rounded-full bg-slate-200 text-xs font-bold text-slate-700">
-              {ticket.tenantAvatar}
-            </div>
-            <div>
-              <div className="text-xs font-bold text-slate-900">{ticket.tenantName}</div>
-              <div className="font-mono text-[11px] text-slate-500 font-medium">{ticket.tenantPhone}</div>
-            </div>
-          </div>
-          <a
-            href={`tel:${ticket.tenantPhone}`}
-            className="grid size-8 place-items-center rounded-lg bg-white border border-slate-200 text-brand-600 hover:bg-brand-50 transition-colors shadow-2xs"
-            title="Gọi người thuê"
-          >
-            <Phone className="size-4" />
+        <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-2xs text-slate-600">
+          <span>Người báo: <strong className="text-slate-800">{ticket.reporter}</strong></span>
+          <a href={`tel:${ticket.phone}`} className="flex items-center gap-1 text-brand-600 font-semibold">
+            <Icon name="phone" className="size-3" />
+            <span>{ticket.phone}</span>
           </a>
         </div>
+      </div>
 
-        {/* Deadline Box */}
-        <div className="flex items-center gap-3 rounded-xl border border-amber-100 bg-amber-50/50 p-3">
-          <div className="grid size-8 place-items-center rounded-full bg-amber-100 text-amber-700">
-            <Clock className="size-4" />
-          </div>
-          <div>
-            <div className="text-[11px] font-semibold text-amber-800">Hạn xử lý</div>
-            <div className="text-xs font-bold text-slate-900">{ticket.deadline}</div>
-          </div>
-        </div>
-
-        {/* Tenant Photo Attachment */}
-        <div
-          onClick={() => setViewTenantImage(!viewTenantImage)}
-          className="flex items-center justify-center gap-2 rounded-xl border border-blue-100 bg-blue-50/40 p-4 text-xs font-semibold text-brand-700 cursor-pointer hover:bg-blue-50 transition-colors"
+      {ticket.status === "Mới giao" && (
+        <Button
+          label="Bắt đầu xử lý"
+          className="h-10 w-full rounded-sm bg-brand-600 font-semibold text-white hover:bg-brand-700 cursor-pointer"
+          onClick={handleStartWorking}
         >
-          <ImageIcon className="size-4" />
-          <span>Ảnh người thuê đính kèm</span>
-        </div>
+          Nhận & Bắt đầu xử lý sự cố
+        </Button>
+      )}
 
-        {viewTenantImage && (
-          <div className="rounded-xl overflow-hidden border border-slate-200 mt-2">
-            <img
-              src={ticket.tenantImageUrl || 'https://images.unsplash.com/photo-1585704032915-c3400ca199e7?auto=format&fit=crop&w=600&q=80'}
-              alt="Hiện trạng người thuê chụp"
-              className="w-full h-48 object-cover"
-            />
-          </div>
-        )}
-      </div>
-
-      {/* Process Stepper */}
-      <div className="flex items-center justify-between rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
-        {/* Step 1 */}
-        <div className="flex flex-col items-center gap-1.5 flex-1">
-          <div className="grid size-8 place-items-center rounded-full bg-emerald-500 text-white shadow-2xs">
-            <Check className="size-4 stroke-[3]" />
-          </div>
-          <span className="text-[11px] font-bold text-slate-800">Tiếp nhận</span>
-        </div>
-
-        <div className="h-0.5 w-12 bg-emerald-500 rounded-full -mt-4" />
-
-        {/* Step 2 */}
-        <div className="flex flex-col items-center gap-1.5 flex-1">
-          <div className="grid size-8 place-items-center rounded-full bg-brand-600 text-white font-bold text-xs shadow-2xs">
-            2
-          </div>
-          <span className="text-[11px] font-bold text-brand-700">Kiểm tra</span>
-        </div>
-
-        <div className="h-0.5 w-12 bg-slate-200 rounded-full -mt-4" />
-
-        {/* Step 3 */}
-        <div className="flex flex-col items-center gap-1.5 flex-1">
-          <div className="grid size-8 place-items-center rounded-full bg-slate-100 text-slate-400 font-bold text-xs">
-            3
-          </div>
-          <span className="text-[11px] font-medium text-slate-400">Hoàn thành</span>
-        </div>
-      </div>
-
-      {/* Resolution Form Card */}
-      <form onSubmit={handleSubmit} className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-5">
-        <div>
-          <h2 className="font-heading text-base font-bold text-slate-900">Kết quả xử lý</h2>
-          <p className="mt-0.5 text-xs text-slate-400 font-medium">
-            Nhập kết quả và ảnh sau sửa chữa để xác nhận đã xử lý xong.
-          </p>
-        </div>
-
-        {/* Mô tả kết quả */}
-        <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <label className="text-xs font-semibold text-slate-700">
-              Mô tả kết quả
-            </label>
-            <span
-              className={`text-[11px] font-medium ${
-                resolutionNote.length >= 10 ? 'text-emerald-600' : 'text-slate-400'
-              }`}
-            >
-              {resolutionNote.length}/10 ký tự tối thiểu
-            </span>
-          </div>
-          <textarea
-            rows={4}
-            required
-            placeholder="VD: Đã thay gioăng ống cấp nước, siết lại khớp nối, thử áp lực 10 phút không rò."
-            value={resolutionNote}
-            onChange={(e) => setResolutionNote(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 p-3.5 text-xs outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500"
-          />
-        </div>
-
-        {/* Vật tư sửa chữa */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <div>
-              <div className="text-xs font-semibold text-slate-800">Vật tư sửa chữa</div>
-              <div className="text-[11px] text-slate-400">Khai báo vật tư đã sử dụng nếu có.</div>
-            </div>
-            <button
-              type="button"
-              onClick={addPart}
-              className="inline-flex items-center gap-1 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-blue-100 transition-colors"
-            >
-              <Plus className="size-3.5" />
-              <span>Thêm vật tư</span>
-            </button>
-          </div>
-
-          {/* Parts list */}
-          <div className="space-y-3">
-            {parts.map((part, index) => (
-              <div
-                key={part.id}
-                className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 space-y-2.5"
+      {ticket.status === "Đang xử lý" && (
+        <div className="space-y-3">
+          {/* Materials Declaration */}
+          <div className="rounded-sm border border-slate-200 bg-white p-4 shadow-xs space-y-3">
+            <h3 className="font-bold text-slate-900 text-xs">Kê khai linh kiện / vật tư thay thế</h3>
+            <div className="grid gap-2">
+              <input
+                type="text"
+                placeholder="Tên linh kiện / vật tư (vd: Bóng tuýp LED 18W)"
+                value={matName}
+                onChange={(e) => setMatName(e.target.value)}
+                className="h-9 w-full rounded-sm border border-slate-200 px-2.5 text-xs outline-none focus:border-brand-500"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="Đơn giá (VNĐ)"
+                  value={matPrice}
+                  onChange={(e) => setMatPrice(e.target.value)}
+                  className="h-9 w-full rounded-sm border border-slate-200 px-2.5 text-xs outline-none focus:border-brand-500 font-mono"
+                />
+                <input
+                  type="number"
+                  min="1"
+                  placeholder="Số lượng"
+                  value={matQty}
+                  onChange={(e) => setMatQty(Number(e.target.value))}
+                  className="h-9 w-full rounded-sm border border-slate-200 px-2.5 text-xs outline-none focus:border-brand-500 font-mono"
+                />
+              </div>
+              <Button
+                label="Thêm vật tư"
+                className="h-8 rounded-sm border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                onClick={handleAddMaterial}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    VẬT TƯ {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => removePart(part.id)}
-                    aria-label="Xóa vật tư"
-                    className="text-slate-400 hover:text-red-500 transition-colors"
-                  >
-                    <Trash2 className="size-4" />
-                  </button>
-                </div>
+                + Thêm vật tư
+              </Button>
+            </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Tên vật tư
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="VD: Gioăng cao su"
-                    value={part.name}
-                    onChange={(e) => updatePart(part.id, 'name', e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-brand-500"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Đơn giá
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        min="0"
-                        step="1000"
-                        value={part.unitPrice || ''}
-                        onChange={(e) => updatePart(part.id, 'unitPrice', Number(e.target.value))}
-                        placeholder="0"
-                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 pr-7 text-xs outline-none focus:border-brand-500 font-mono"
-                      />
-                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
-                        đ
-                      </span>
+            {/* List */}
+            {materials.length > 0 && (
+              <div className="border-t border-slate-100 pt-2 space-y-1.5">
+                {materials.map((m, idx) => (
+                  <div key={idx} className="flex items-center justify-between text-2xs py-1 border-b border-slate-50">
+                    <span className="font-medium text-slate-700">{m.name} x{m.quantity}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-slate-600">{money(m.unitPrice * m.quantity)}</span>
+                      <button
+                        type="button"
+                        onClick={() => setMaterials(materials.filter((_, i) => i !== idx))}
+                        className="text-slate-400 hover:text-red-600 cursor-pointer"
+                      >
+                        <Icon name="close" className="size-3" />
+                      </button>
                     </div>
                   </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Số lượng
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={part.quantity || 1}
-                      onChange={(e) => updatePart(part.id, 'quantity', Number(e.target.value))}
-                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-brand-500 font-mono"
-                    />
-                  </div>
+                ))}
+                <div className="flex justify-between font-bold text-xs pt-1.5 text-slate-900">
+                  <span>Tổng chi phí vật tư:</span>
+                  <span className="font-mono text-brand-700">{money(totalMaterialCost)}</span>
                 </div>
               </div>
-            ))}
-          </div>
-
-          {/* Tổng chi phí sửa chữa */}
-          <div className="mt-3">
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Tổng chi phí sửa chữa
-            </label>
-            <div className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-sm font-bold text-slate-900">
-              {totalCost.toLocaleString('vi-VN')} đ
-            </div>
-          </div>
-        </div>
-
-        {/* Ảnh sau sửa chữa */}
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-            Ảnh sau sửa chữa
-          </label>
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handlePhotoUpload}
-            accept="image/*"
-            className="hidden"
-          />
-
-          <div
-            onClick={() => fileInputRef.current?.click()}
-            className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/40 p-5 text-center cursor-pointer hover:border-brand-500 hover:bg-blue-50/20 transition-colors"
-          >
-            {afterPhoto ? (
-              <div className="flex flex-col items-center gap-1.5">
-                <CheckCircle2 className="size-6 text-emerald-500" />
-                <span className="text-xs font-semibold text-slate-800">Đã chụp ảnh hoàn thành</span>
-                <span className="text-[11px] text-brand-600">Bấm để thay đổi</span>
-              </div>
-            ) : (
-              <>
-                <Camera className="size-6 text-slate-500 mb-1.5" />
-                <div className="text-xs font-semibold text-slate-700">Chụp ảnh sau khi sửa</div>
-              </>
             )}
           </div>
-        </div>
 
-        {/* Submit Button */}
-        <div className="pt-2">
-          <button
-            type="submit"
-            disabled={!isFormValid}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3 text-xs font-bold text-white shadow-brand hover:bg-brand-700 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+          {/* Resolution Notes */}
+          <div className="rounded-sm border border-slate-200 bg-white p-4 shadow-xs space-y-1.5">
+            <h3 className="font-bold text-slate-900 text-xs">Biện pháp xử lý / Nghiệm thu</h3>
+            <textarea
+              className="h-20 w-full rounded-sm border border-slate-200 p-2.5 text-xs outline-none focus:border-brand-500 resize-none"
+              placeholder="Ghi nhận phương án sửa chữa, nghiệm thu an toàn..."
+              value={resolution}
+              onChange={(e) => setResolution(e.target.value)}
+            />
+          </div>
+
+          <Button
+            label="Hoàn tất sự cố"
+            className="h-10 w-full rounded-sm bg-emerald-600 font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+            disabled={submitting}
+            onClick={handleCompleteTicket}
           >
-            <Check className="size-4 stroke-[3]" />
-            <span>Xác nhận đã xử lý xong</span>
-          </button>
-          <p className="mt-2 text-center text-[11px] leading-relaxed text-slate-400">
-            Cần nhập kết quả (≥10 ký tự), khai báo đầy đủ vật tư đã thêm và chụp ảnh sau khi sửa.
-          </p>
+            Xác nhận hoàn thành sự cố
+          </Button>
         </div>
-      </form>
+      )}
+
+      {ticket.status === "Hoàn thành" && (
+        <div className="rounded-sm border border-emerald-200 bg-emerald-50/40 p-4 space-y-1.5">
+          <div className="flex items-center gap-2 text-emerald-700 font-bold">
+            <Icon name="check" className="size-4" />
+            <span>Sự cố đã được hoàn thành</span>
+          </div>
+          <p className="text-2xs text-slate-600">
+            <strong>Kết quả:</strong> {ticket.resolution || "Đã sửa chữa xong."}
+          </p>
+          {ticket.cost ? (
+            <p className="text-2xs text-slate-600">
+              <strong>Tổng chi phí vật tư:</strong>{" "}
+              <span className="font-mono font-bold text-brand-700">{money(ticket.cost)}</span>
+            </p>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }
