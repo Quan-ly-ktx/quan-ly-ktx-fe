@@ -1,39 +1,96 @@
-import { Icon } from "../common/Icons";
-import type { Notice } from "../../types";
+import { Button, Icon } from "../common/index.ts";
+import { noticeTone, type Notice } from "./technicianConstants.ts";
 
 export function NoticeSheet({
   notices,
-  unreadCount,
   onClose,
+  onReadAll,
+  onOpen,
 }: {
   notices: Notice[];
-  unreadCount: number;
   onClose: () => void;
+  onReadAll: () => void;
+  onOpen: (n: Notice) => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex justify-center bg-slate-900/40 backdrop-blur-xs">
-      <div className="w-full max-w-md bg-white p-4 flex flex-col min-h-screen">
-        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-          <h2 className="text-xs font-bold text-slate-900">
-            Thông báo điều phối ({unreadCount})
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Thông báo"
+      onClick={onClose}
+    >
+      <div
+        className="flex max-h-[85vh] w-full max-w-md flex-col rounded-sm border border-slate-200 bg-white shadow-lg"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+          <h2 className="font-heading text-base font-bold text-slate-900">
+            Thông báo
           </h2>
-          <button
-            type="button"
+          <Button
+            label="Đóng"
+            className="grid size-8 place-items-center rounded-sm text-slate-500 hover:bg-slate-100"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 cursor-pointer"
           >
             <Icon name="close" className="size-4" />
+          </Button>
+        </div>
+        <div className="px-5 pb-2">
+          <button
+            type="button"
+            className="focus-ring h-10 cursor-pointer rounded-sm text-xs font-semibold text-brand-600 hover:text-brand-700"
+            onClick={onReadAll}
+          >
+            Đánh dấu tất cả đã đọc
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto py-3 grid gap-2.5 text-xs">
+        <ul className="divide-y divide-slate-100 overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
           {notices.map((n) => (
-            <div key={n.id} className="rounded-sm border border-slate-200 p-3 bg-slate-50">
-              <p className="font-bold text-slate-900">{n.title}</p>
-              <p className="text-2xs text-slate-600 mt-1">{n.body}</p>
-              <span className="text-[10px] text-slate-400 mt-2 block">{n.time}</span>
-            </div>
+            <li key={n.id}>
+              <button
+                type="button"
+                className={`focus-ring flex w-full cursor-pointer gap-3 px-5 py-4 text-left ${
+                  n.unread ? "bg-brand-50/50" : ""
+                }`}
+                onClick={() => onOpen(n)}
+              >
+                <span
+                  className={`grid size-9 shrink-0 place-items-center rounded-sm ${
+                    noticeTone[n.tone]
+                  }`}
+                >
+                  <Icon
+                    name={
+                      n.tone === "success"
+                        ? "check"
+                        : n.tone === "danger"
+                          ? "alert"
+                          : "clock"
+                    }
+                    className="size-4"
+                  />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="text-xs font-semibold leading-snug text-slate-900">
+                      {n.title}
+                    </span>
+                    {n.unread && (
+                      <span className="mt-1 size-1.5 shrink-0 rounded-sm bg-brand-500" />
+                    )}
+                  </span>
+                  <span className="mt-1 block text-sm leading-5 text-slate-600">
+                    {n.body}
+                  </span>
+                  <span className="mt-1.5 block text-xs text-slate-400">
+                    {n.time}
+                  </span>
+                </span>
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
     </div>
   );
