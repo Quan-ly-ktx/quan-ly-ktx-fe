@@ -1,26 +1,44 @@
-import type { Gender } from "./common";
+export type RoomType = "4 giường" | "6 giường" | "8 giường";
+export type RoomGender = "Nam" | "Nữ";
+export type BedStatus = "AVAILABLE" | "OCCUPIED" | "MAINTENANCE";
 
-export type BedStatus = "Trống sẵn sàng" | "Đang ở" | "Đang bảo dưỡng" | "Bảo trì";
+export type AmenityItem = {
+  name: string;
+  quantity: number;
+};
 
-export interface BedSlot {
-  id: string; // e.g. "G01", "G02"
-  label: string; // e.g. "Giường 1", "Giường 2"
+export type BedRecord = {
+  id: string;
+  roomId: string;
+  bedCode: string;
+  slotKey: string;
   status: BedStatus;
-  tenantId?: string;
-  tenantName?: string;
-}
+};
 
-export interface RoomRecord {
+export type RoomRecord = {
   id: string;
   code: string;
   floor: number;
-  gender: Gender;
-  capacity: number;
+  type: RoomType;
+  gender: RoomGender;
+  total: number;
   basePrice: number;
-  pricePerBed?: number;
-  block?: string;
-  roomType?: string;
-  amenities: string[];
-  slots: BedSlot[];
-  status: "active" | "archived";
-}
+  amenities: AmenityItem[];
+  bedOverrides?: Record<string, { id: string; roomId: string; status: BedStatus }>;
+  deletedAt?: string | null;
+};
+
+export type RentalSlot = {
+  room: string;
+  bed: string;
+  floor: number;
+  monthlyRent: number;
+  status: "Sẵn sàng" | "Bảo trì";
+};
+
+export type RoomFilterState = {
+  floor: string;
+  type: string;
+  status: string;
+  search: string;
+};
