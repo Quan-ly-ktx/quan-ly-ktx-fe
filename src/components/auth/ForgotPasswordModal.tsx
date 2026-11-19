@@ -9,15 +9,37 @@ export interface ForgotPasswordModalProps {
 
 export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordModalProps) {
   const [step, setStep] = useState(1);
-  const [email, setEmail] = useState('admin@gmail.com');
+  const [identifier, setIdentifier] = useState('admin@gmail.com');
   const [otp, setOtp] = useState('246810');
   const [newPassword, setNewPassword] = useState('NewPassword123!');
+  const [confirmPassword, setConfirmPassword] = useState('NewPassword123!');
+  const [error, setError] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
 
   const handleNext = () => {
-    if (step < 3) {
-      setStep(step + 1);
-    } else {
+    setError('');
+    if (step === 1) {
+      const clean = identifier.trim();
+      if (!clean) {
+        setError('Vui lòng nhập Email hoặc CCCD 12 số.');
+        return;
+      }
+      setStep(2);
+    } else if (step === 2) {
+      if (!/^\d{6}$/.test(otp.trim())) {
+        setError('Mã OTP gồm 6 chữ số (Mã demo: 246810).');
+        return;
+      }
+      setStep(3);
+    } else if (step === 3) {
+      if (newPassword.length < 6) {
+        setError('Mật khẩu mới phải có ít nhất 6 ký tự.');
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        setError('Xác nhận mật khẩu không trùng khớp.');
+        return;
+      }
       setIsSuccess(true);
       setTimeout(() => {
         setIsSuccess(false);
@@ -29,13 +51,14 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
 
   const handleClose = () => {
     setStep(1);
+    setError('');
     setIsSuccess(false);
     onClose();
   };
 
   const stepDescriptions: Record<number, string> = {
-    1: 'Bước 1/3 · Xác minh tài khoản',
-    2: 'Bước 2/3 · Nhập mã OTP',
+    1: 'Bước 1/3 · Xác minh tài khoản bằng Email hoặc CCCD',
+    2: 'Bước 2/3 · Nhập mã xác thực OTP (Demo: 246810)',
     3: 'Bước 3/3 · Tạo mật khẩu mới',
   };
 
@@ -59,6 +82,12 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
           ))}
         </div>
 
+        {error && (
+          <div className="mb-4 rounded-sm border border-red-200 bg-red-50 p-3 text-xs text-red-600">
+            {error}
+          </div>
+        )}
+
         {isSuccess ? (
           <div className="py-6 text-center">
             <div className="mx-auto grid size-12 place-items-center rounded-full bg-emerald-50 text-emerald-600 mb-3">
@@ -76,21 +105,21 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
             {step === 1 && (
               <label className="block">
                 <span className="mb-2 block text-sm font-semibold text-slate-700">
-                  Email đăng ký tài khoản
+                  Email hoặc số CCCD người thuê
                 </span>
                 <div className="relative">
                   <Mail className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                   <input
-                    type="email"
-                    className="focus-ring h-12 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-3 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-brand-500"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="email@ktxhub.vn"
+                    type="text"
+                    className="focus-ring h-11 w-full rounded-sm border border-slate-200 bg-white pl-10 pr-3 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-brand-500"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder="admin@gmail.com hoặc 079203001234"
                     autoFocus
                   />
                 </div>
                 <span className="mt-2 block text-xs text-slate-500">
-                  Mã OTP 6 số sẽ được gửi đến email này để xác thực.
+                  Mã OTP 6 số demo: <strong className="font-mono text-brand-600">246810</strong>
                 </span>
               </label>
             )}
@@ -106,7 +135,7 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
                     <input
                       inputMode="numeric"
                       maxLength={6}
-                      className="focus-ring h-14 w-full rounded-lg border border-slate-200 bg-white px-3 text-center font-mono text-xl tracking-[0.45em] text-slate-900 outline-none focus:border-brand-500"
+                      className="focus-ring h-12 w-full rounded-sm border border-slate-200 bg-white px-3 text-center font-mono text-xl tracking-[0.45em] text-slate-900 outline-none focus:border-brand-500"
                       value={otp}
                       onChange={(e) => setOtp(e.target.value)}
                       placeholder="······"
@@ -115,7 +144,7 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
                   </div>
                 </label>
                 <p className="mt-3 text-center text-xs text-slate-500">
-                  Gửi lại mã sau <span className="font-mono font-medium text-brand-600">00:48</span>
+                  Mã demo: <strong className="font-mono text-brand-600">246810</strong> · Gửi lại sau <span className="font-mono font-medium text-brand-600">00:48</span>
                 </p>
               </div>
             )}
@@ -130,7 +159,7 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
                     <Lock className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                     <input
                       type="password"
-                      className="focus-ring h-12 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-brand-500"
+                      className="focus-ring h-11 w-full rounded-sm border border-slate-200 bg-white pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-brand-500"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Nhập mật khẩu mới"
@@ -138,7 +167,22 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
                     />
                   </div>
                 </label>
-                <div className="rounded-lg bg-emerald-50 border border-emerald-100 p-3 text-xs leading-5 text-emerald-700 flex items-start gap-2">
+                <label className="block">
+                  <span className="mb-2 block text-sm font-semibold text-slate-700">
+                    Xác nhận mật khẩu mới
+                  </span>
+                  <div className="relative">
+                    <Lock className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="password"
+                      className="focus-ring h-11 w-full rounded-sm border border-slate-200 bg-white pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-brand-500"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Nhập lại mật khẩu mới"
+                    />
+                  </div>
+                </label>
+                <div className="rounded-sm bg-emerald-50 border border-emerald-100 p-3 text-xs leading-5 text-emerald-700 flex items-start gap-2">
                   <CheckCircle2 className="size-4 shrink-0 mt-0.5 text-emerald-600" />
                   <span>Mật khẩu đạt yêu cầu: chứa tối thiểu 6 ký tự, có chữ hoa, số và ký tự đặc biệt.</span>
                 </div>
@@ -148,7 +192,7 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
             <button
               type="button"
               onClick={handleNext}
-              className="focus-ring mt-6 flex h-11 w-full cursor-pointer items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-white shadow-brand transition-colors hover:bg-brand-700 active:bg-brand-800"
+              className="focus-ring mt-6 flex h-10 w-full cursor-pointer items-center justify-center rounded-sm bg-brand-500 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-brand-600 active:bg-brand-700"
             >
               {step === 1 ? 'Gửi mã OTP' : step === 2 ? 'Xác minh mã' : 'Đặt lại mật khẩu'}
             </button>
@@ -158,4 +202,3 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
     </Modal>
   );
 }
-

@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect } from "react";
+import { Icon } from "./Icons";
 
 export interface ModalProps {
   title: string;
@@ -8,70 +8,53 @@ export interface ModalProps {
   onClose: () => void;
   children: React.ReactNode;
   maxWidthClass?: string;
+  wide?: boolean;
 }
 
-export default function Modal({
+export function Modal({
   title,
   description,
   isOpen = true,
   onClose,
   children,
-  maxWidthClass = 'max-w-md',
+  maxWidthClass,
+  wide = false,
 }: ModalProps) {
   useEffect(() => {
     if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
     };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-    >
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+  const width = maxWidthClass ? maxWidthClass : wide ? "max-w-4xl" : "max-w-xl";
 
-      {/* Modal Dialog */}
-      <div
-        className={`relative w-full ${maxWidthClass} rounded-2xl bg-white shadow-2xl border border-slate-100 overflow-hidden transform transition-all z-10`}
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between border-b border-slate-100 p-5 pb-4">
+  return (
+    <div aria-modal="true" className="fixed inset-0 z-50 grid place-items-center p-4" role="dialog">
+      <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs" onClick={onClose} />
+      <div className={`relative z-10 max-h-[90vh] w-full overflow-y-auto rounded-sm border border-slate-200 bg-white shadow-xl ${width}`}>
+        <div className="sticky top-0 z-10 flex items-start justify-between border-b border-slate-100 bg-white px-5 py-4">
           <div>
-            <h3 className="font-heading text-lg font-bold text-slate-900">{title}</h3>
-            {description && (
-              <p className="mt-1 text-xs text-slate-500 font-medium">{description}</p>
-            )}
+            <h2 className="font-heading text-lg font-bold text-slate-900">{title}</h2>
+            {description && <p className="mt-0.5 text-xs text-slate-500">{description}</p>}
           </div>
           <button
             type="button"
-            onClick={onClose}
             aria-label="Đóng"
-            className="grid size-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+            className="grid size-8 shrink-0 place-items-center rounded-sm text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            onClick={onClose}
           >
-            <X className="size-4" />
+            <Icon name="close" className="size-4" />
           </button>
         </div>
-
-        {/* Content Body */}
         {children}
       </div>
     </div>
   );
 }
 
+export default Modal;
