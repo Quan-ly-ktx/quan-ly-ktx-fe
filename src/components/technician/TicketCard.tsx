@@ -4,14 +4,20 @@ import type { Ticket } from "../../types";
 export function TicketCard({
   ticket,
   onClick,
+  isSelected = false,
 }: {
   ticket: Ticket;
   onClick: () => void;
+  isSelected?: boolean;
 }) {
   return (
     <div
       onClick={onClick}
-      className="cursor-pointer rounded-sm border border-slate-200 bg-white p-3.5 shadow-xs transition-all hover:border-slate-300 hover:shadow-sm"
+      className={`cursor-pointer rounded-sm border p-3.5 shadow-xs transition-all ${
+        isSelected
+          ? "border-brand-500 bg-brand-50/40 ring-1 ring-brand-500/30 shadow-xs"
+          : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm"
+      }`}
     >
       <div className="flex items-start justify-between gap-2">
         <span className="font-mono text-2xs font-semibold text-slate-400">
