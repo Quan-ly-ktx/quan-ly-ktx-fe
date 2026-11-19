@@ -55,10 +55,10 @@ export default function TechnicianPage() {
   const inProgressCount = myTickets.filter((t) => t.status === "Đang xử lý").length;
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col justify-start items-center py-0 lg:py-6 font-sans">
-      <div className="w-full max-w-md lg:max-w-7xl bg-white lg:rounded-sm lg:border lg:border-slate-200 lg:shadow-xs flex flex-col min-h-screen lg:min-h-[88vh]">
+    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+      <div className="w-full flex-1 flex flex-col bg-white">
         {/* Header */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-8">
           {/* Brand Info */}
           <div className="flex items-center gap-3">
             <span className="grid size-8 place-items-center rounded-xs bg-brand-500 text-white font-bold text-xs shadow-xs">
@@ -146,7 +146,7 @@ export default function TechnicianPage() {
             <div className="p-3 lg:p-6 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start">
               {/* ================= MASTER COLUMN (Ticket List) ================= */}
               <div
-                className={`space-y-3 lg:col-span-5 xl:col-span-4 lg:flex lg:flex-col lg:border-r lg:border-slate-100 lg:pr-6 ${
+                className={`space-y-3 lg:col-span-5 xl:col-span-4 2xl:col-span-3 lg:flex lg:flex-col lg:border-r lg:border-slate-100 lg:pr-6 ${
                   selectedTicket ? "hidden lg:flex" : "block"
                 }`}
               >
@@ -180,7 +180,7 @@ export default function TechnicianPage() {
                 </div>
 
                 {/* Scrollable Ticket List */}
-                <div className="mt-1 grid gap-2.5 lg:max-h-[calc(88vh-200px)] lg:overflow-y-auto lg:pr-1">
+                <div className="mt-1 grid gap-2.5 lg:max-h-[calc(100vh-210px)] lg:overflow-y-auto lg:pr-1">
                   {filteredTickets.length === 0 ? (
                     <div className="p-8 text-center text-xs text-slate-400 rounded-sm border border-dashed border-slate-200 bg-slate-50/50">
                       Không có phiếu sự cố nào trong mục này.
@@ -200,7 +200,7 @@ export default function TechnicianPage() {
 
               {/* ================= DETAIL COLUMN (Inspection & Resolution) ================= */}
               <div
-                className={`lg:col-span-7 xl:col-span-8 ${
+                className={`lg:col-span-7 xl:col-span-8 2xl:col-span-9 ${
                   selectedTicket ? "block" : "hidden lg:flex lg:flex-col"
                 }`}
               >
