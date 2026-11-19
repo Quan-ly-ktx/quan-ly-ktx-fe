@@ -1,48 +1,101 @@
-import { useNavigate } from 'react-router-dom';
-import { ROUTES } from '../../utils/routes';
-import { ShieldCheck, LogOut, Building2 } from 'lucide-react';
+import { useState, useEffect } from "react";
+import { Outlet, useNavigate } from "react-router-dom";
+import { AdminSidebar } from "../../components/layouts/AdminSidebar";
+import { AdminHeader } from "../../components/layouts/AdminHeader";
+import { Toast } from "../../components/common/Toast";
+import { OnboardModal } from "../../components/admin/OnboardModal";
+import { mockStore } from "../../services/mockData";
+import { ROUTES } from "../../utils/routes";
+
+export interface AdminLayoutContextType {
+  showToast: (m: string) => void;
+  openOnboard: () => void;
+}
 
 export default function AdminPage() {
   const navigate = useNavigate();
+  const [snapshot, setSnapshot] = useState(mockStore.getSnapshot());
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+
+  useEffect(() => {
+    return mockStore.subscribe(() => {
+      setSnapshot(mockStore.getSnapshot());
+    });
+  }, []);
+
+  const showToast = (msg: string) => setToastMessage(msg);
+
+  const handleLogout = () => {
+    navigate(ROUTES.AUTH.LOGIN);
+  };
+
+  const handleHeaderNavigate = (target: string) => {
+    if (target.startsWith("/")) {
+      navigate(target);
+      return;
+    }
+    const map: Record<string, string> = {
+      "Bảng điều khiển": ROUTES.ADMIN_PAGES.DASHBOARD,
+      "Phòng & giường": ROUTES.ADMIN_PAGES.ROOMS,
+      "Người thuê": ROUTES.ADMIN_PAGES.TENANTS,
+      "Phương tiện": ROUTES.ADMIN_PAGES.VEHICLES,
+      "Hợp đồng": ROUTES.ADMIN_PAGES.CONTRACTS,
+      "Hóa đơn": ROUTES.ADMIN_PAGES.INVOICES,
+      "Tài chính": ROUTES.ADMIN_PAGES.FINANCE,
+      "Sự cố kỹ thuật": ROUTES.ADMIN_PAGES.TICKETS,
+      "Sự cố & kỷ luật": ROUTES.ADMIN_PAGES.TICKETS,
+      "Vi phạm nội quy": ROUTES.ADMIN_PAGES.VIOLATIONS,
+      "Kỹ thuật viên": ROUTES.ADMIN_PAGES.TECHNICIANS,
+    };
+    navigate(map[target] || ROUTES.ADMIN_PAGES.DASHBOARD);
+  };
+
+  const pendingInvoices = snapshot.invoices.filter((i) => i.status !== "Đã thu").length;
+  const openTickets = snapshot.tickets.filter((t) => t.status !== "Hoàn thành").length;
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 md:p-10">
-      <div className="mx-auto max-w-4xl rounded-2xl bg-white p-8 shadow-sm border border-slate-200">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-100 pb-6">
-          <div className="flex items-center gap-3">
-            <div className="grid size-12 place-items-center rounded-xl bg-brand-50 text-brand-600">
-              <Building2 className="size-6" />
-            </div>
-            <div>
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700">
-                <ShieldCheck className="size-3.5" />
-                Quản Trị Viên (Admin)
-              </div>
-              <h1 className="mt-1 font-heading text-2xl font-bold text-slate-900">
-                Bảng Quản Lý Ký Túc Xá
-              </h1>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate(ROUTES.AUTH.LOGIN)}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors"
-          >
-            <LogOut className="size-4" />
-            Đăng xuất
-          </button>
-        </div>
+    <div className="flex h-screen overflow-hidden bg-slate-50 font-sans text-slate-800">
+      <AdminSidebar
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        pendingInvoicesCount={pendingInvoices}
+        openTicketsCount={openTickets}
+      />
 
-        <div className="mt-6 rounded-xl bg-slate-50 border border-slate-100 p-5 text-sm text-slate-600">
-          <p className="font-medium text-slate-800">
-            Chào mừng bạn đến với phân hệ Quản Trị Viên (Admin Portal)!
-          </p>
-          <p className="mt-1">
-            Đăng nhập thành công từ tài khoản demo <span className="font-mono text-brand-600 font-semibold">admin@gmail.com</span>.
-          </p>
-        </div>
+      <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
+        <AdminHeader
+          onOpenSidebar={() => setSidebarOpen(true)}
+          onNavigate={handleHeaderNavigate}
+          onLogout={handleLogout}
+          showToast={showToast}
+          invoices={snapshot.invoices}
+          notices={snapshot.notices}
+          onOpenOnboarding={() => setOnboardingOpen(true)}
+        />
+
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          <Outlet
+            context={{
+              showToast,
+              openOnboard: () => setOnboardingOpen(true),
+            } satisfies AdminLayoutContextType}
+          />
+        </main>
       </div>
+
+      {onboardingOpen && (
+        <OnboardModal
+          rooms={snapshot.rooms}
+          onClose={() => setOnboardingOpen(false)}
+          showToast={showToast}
+        />
+      )}
+
+      {toastMessage && (
+        <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
+      )}
     </div>
   );
 }
-
