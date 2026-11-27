@@ -45,7 +45,8 @@ apiClient.interceptors.response.use(
     const originalRequest = error.config;
     const requestUrl = originalRequest?.url || '';
     const isAuthEndpoint = requestUrl.startsWith('/api/auth/');
-    const isAlreadyOnLogin = window.location.pathname === '/login';
+    const loginPath = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/login`;
+    const isAlreadyOnLogin = window.location.pathname === loginPath;
     const refreshToken = localStorage.getItem('refreshToken');
 
     if (error.response?.status === 401 && !isAuthEndpoint && !isAlreadyOnLogin && refreshToken && !originalRequest._retry) {
@@ -90,7 +91,7 @@ apiClient.interceptors.response.use(
         processQueue(refreshError, null);
         localStorage.removeItem('accessToken');
         localStorage.removeItem('refreshToken');
-        window.location.href = '/login';
+        window.location.href = loginPath;
         return Promise.reject(refreshError);
       } finally {
         isRefreshing = false;
@@ -101,7 +102,7 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401 && !isAuthEndpoint && !isAlreadyOnLogin && hadToken) {
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
-      window.location.href = '/login';
+      window.location.href = loginPath;
     }
 
     return Promise.reject(error);

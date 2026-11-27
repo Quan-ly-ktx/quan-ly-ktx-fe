@@ -1,0 +1,225 @@
+name: Dorm Web CD flow (AWS)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fe-deploy-dorm-web-aws
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI Quality Gate
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build Production Bundle
+    needs: ci
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Load Frontend Env from AWS Secrets Manager (via Bastion)
+        env:
+          BASTION_HOST: ${{ secrets.BASTION_HOST }}
+          BASTION_KEY: ${{ secrets.BASTION_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          write_fallback_env() {
+            cat <<'EOF' > .env.production
+          VITE_APP_NAME=KTX Hub
+          VITE_APP_ENV=production
+          VITE_BASE_PATH=/dorm/
+          VITE_API_URL=/dorm
+          EOF
+            chmod 600 .env.production
+          }
+
+          if [ -n "${BASTION_HOST:-}" ] && [ -n "${BASTION_KEY:-}" ]; then
+            mkdir -p ~/.ssh
+            chmod 700 ~/.ssh
+            printf "%s\n" "$BASTION_KEY" | tr -d '\r' > ~/.ssh/bastion.pem
+            chmod 600 ~/.ssh/bastion.pem
+
+            if ssh -i ~/.ssh/bastion.pem \
+              -o StrictHostKeyChecking=accept-new \
+              -o BatchMode=yes \
+              -o ConnectTimeout=10 \
+              "ubuntu@${BASTION_HOST}" \
+              "aws secretsmanager get-secret-value --secret-id occupify/prod/dorm-fe --region ap-southeast-1 --query SecretString --output text" \
+              > .env.production.tmp 2>/dev/null && grep -q 'VITE_' .env.production.tmp; then
+              mv .env.production.tmp .env.production
+              chmod 600 .env.production
+              echo "Loaded .env.production from AWS Secrets Manager."
+            else
+              rm -f .env.production.tmp
+              echo "Secrets Manager fetch unavailable; applying safe production defaults."
+              write_fallback_env
+            fi
+          else
+            echo "Bastion credentials not provided; applying safe production defaults."
+            write_fallback_env
+          fi
+
+      - name: Build production dist
+        run: pnpm run build
+
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dorm-dist-bundle
+          path: dist/
+          retention-days: 1
+
+      - name: Cleanup build secrets
+        if: always()
+        run: |
+          shred -u ~/.ssh/bastion.pem 2>/dev/null || rm -f ~/.ssh/bastion.pem
+          rm -f .env.production .env.production.tmp
+
+  deploy:
+    name: Deploy to Web EC2 via Bastion
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout nginx snippet
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            deploy/nginx-dorm.conf
+
+      - name: Download dist artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dorm-dist-bundle
+          path: ./temp-dist
+
+      - name: Deploy via Bastion SSH Tunnel
+        env:
+          BASTION_HOST: ${{ secrets.BASTION_HOST }}
+          BASTION_KEY: ${{ secrets.BASTION_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BASTION_HOST:-}" ] || [ -z "${BASTION_KEY:-}" ]; then
+            echo "Missing BASTION_HOST or BASTION_SSH_KEY secret." >&2
+            exit 1
+          fi
+
+          tar -czf /tmp/dorm-dist.tar.gz -C ./temp-dist .
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf "%s\n" "$BASTION_KEY" | tr -d '\r' > ~/.ssh/bastion.pem
+          chmod 600 ~/.ssh/bastion.pem
+
+          SSH_OPTS="-i ~/.ssh/bastion.pem -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=15"
+
+          scp $SSH_OPTS /tmp/dorm-dist.tar.gz deploy/nginx-dorm.conf "ubuntu@${BASTION_HOST}:/tmp/"
+
+          ssh $SSH_OPTS "ubuntu@${BASTION_HOST}" 'bash -s' <<'ENDSSH'
+          set -euo pipefail
+          cleanup_bastion() {
+            rm -f /tmp/dorm-dist.tar.gz /tmp/nginx-dorm.conf
+          }
+          trap cleanup_bastion EXIT
+
+          scp -o StrictHostKeyChecking=accept-new -o BatchMode=yes /tmp/dorm-dist.tar.gz /tmp/nginx-dorm.conf web:/tmp/
+
+          ssh -o StrictHostKeyChecking=accept-new -o BatchMode=yes web 'bash -s' <<'ENDWEB'
+          set -euo pipefail
+          cleanup_web() {
+            rm -f /tmp/dorm-dist.tar.gz /tmp/nginx-dorm.conf
+          }
+          trap cleanup_web EXIT
+
+          TIMESTAMP="$(date -u +%Y%m%d%H%M%S)"
+          APP_DIR="/var/www/quan-ly-ktx-fe"
+          RELEASE_DIR="${APP_DIR}/releases/${TIMESTAMP}"
+          CURRENT_LINK="${APP_DIR}/current"
+
+          sudo mkdir -p "${APP_DIR}/releases" "${RELEASE_DIR}"
+          sudo tar -xzf /tmp/dorm-dist.tar.gz -C "${RELEASE_DIR}"
+
+          if [ -d "${CURRENT_LINK}/assets" ]; then
+            sudo mkdir -p "${RELEASE_DIR}/assets"
+            sudo cp -rn "${CURRENT_LINK}/assets"/* "${RELEASE_DIR}/assets/" 2>/dev/null || true
+          fi
+
+          sudo chmod -R a+rX "${RELEASE_DIR}"
+          sudo ln -sfn "${RELEASE_DIR}" "${CURRENT_LINK}"
+
+          ls -1dt "${APP_DIR}/releases"/* 2>/dev/null | tail -n +6 | xargs -r sudo rm -rf
+
+          sudo mkdir -p /etc/nginx/snippets
+          sudo mv /tmp/nginx-dorm.conf /etc/nginx/snippets/dorm.conf
+          sudo chmod 644 /etc/nginx/snippets/dorm.conf
+
+          if ! grep -qE 'snippets/dorm\.conf|location[[:space:]]+(=[[:space:]]+|\^~[[:space:]]+)?/dorm' /etc/nginx/conf.d/occupify-web.conf /etc/nginx/sites-available/occupify-web.conf /etc/nginx/sites-enabled/* 2>/dev/null; then
+            TARGET_CONF=""
+            if [ -f /etc/nginx/conf.d/occupify-web.conf ]; then
+              TARGET_CONF="/etc/nginx/conf.d/occupify-web.conf"
+            elif [ -f /etc/nginx/sites-available/occupify-web.conf ]; then
+              TARGET_CONF="/etc/nginx/sites-available/occupify-web.conf"
+            else
+              TARGET_CONF="$(ls -1 /etc/nginx/conf.d/*.conf /etc/nginx/sites-enabled/* 2>/dev/null | head -n 1 || true)"
+            fi
+
+            if [ -z "${TARGET_CONF}" ] || [ ! -f "${TARGET_CONF}" ]; then
+              echo "No Nginx site config found to include /etc/nginx/snippets/dorm.conf" >&2
+              exit 1
+            fi
+
+            sudo python3 - "${TARGET_CONF}" <<'PY'
+          import pathlib, re, sys
+
+          path = pathlib.Path(sys.argv[1])
+          content = path.read_text()
+          include_line = "    include /etc/nginx/snippets/dorm.conf;\n"
+
+          if "snippets/dorm.conf" not in content:
+              match = re.search(r"(\n[ \t]*location\s+/\s*\{)", content)
+              if match:
+                  idx = match.start(1) + 1
+                  content = content[:idx] + include_line + "\n" + content[idx:]
+              else:
+                  idx = content.rfind("}")
+                  if idx == -1:
+                      raise SystemExit(f"Could not find server closing brace in {path}")
+                  content = content[:idx] + "\n" + include_line + content[idx:]
+              path.write_text(content)
+          PY
+          fi
+
+          sudo nginx -t
+          sudo systemctl reload nginx
+          ENDWEB
+          ENDSSH
+
+      - name: Cleanup runner secrets and temp files
+        if: always()
+        run: |
+          shred -u ~/.ssh/bastion.pem 2>/dev/null || rm -f ~/.ssh/bastion.pem
+          rm -f /tmp/dorm-dist.tar.gz
