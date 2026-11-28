@@ -28,7 +28,7 @@ import type {
 import type { FacilityExpense, Invoice } from "./types/invoice.ts";
 import type { RoomRecord, BedStatus } from "./types/room.ts";
 import { authApi } from "./services/api/authApi.ts";
-import { setTokens, clearTokens, getAccessToken } from "./services/api/tokens.ts";
+import { setTokens, clearTokens, getAccessToken, isTokenExpired } from "./services/api/tokens.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useProfile } from "./services/api/authService.ts";
 import { useTenants } from "./services/api/userService.ts";
@@ -46,15 +46,16 @@ export default function App() {
   const [role, setRole] = useState<Role | null>(() => (getAccessToken() ? "manager" : null));
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
 
-  const { data: profile } = useProfile();
+  const hasValidToken = !!getAccessToken() && !isTokenExpired(getAccessToken());
+  const { data: profile } = useProfile(hasValidToken);
 
   const [toast, setToast] = useState<string | null>(null);
   const showToast = (message: string) => setToast(message);
   const closeToast = () => setToast(null);
 
-  const { data: tenants = [], refetch: refetchTenants } = useTenants();
-  const { data: vehicles = [] } = useAdminVehicles();
-  const { data: roomMatrix = [] } = useRoomMatrix();
+  const { data: tenants = [], refetch: refetchTenants } = useTenants(undefined, { enabled: hasValidToken });
+  const { data: vehicles = [] } = useAdminVehicles(undefined, { enabled: hasValidToken });
+  const { data: roomMatrix = [] } = useRoomMatrix(undefined, { enabled: hasValidToken });
 
   const [activeNav, setActiveNav] = useState("Bảng điều khiển");
   const [quick, setQuick] = useState<QuickKind | null>(null);

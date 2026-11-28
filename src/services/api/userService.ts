@@ -65,10 +65,11 @@ export function useResetTechnicianPassword() {
   });
 }
 
-export function useTenants(params?: { search?: string; roomId?: string; status?: string; page?: number; size?: number }) {
+export function useTenants(params?: { search?: string; roomId?: string; status?: string; page?: number; size?: number }, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ["tenants", params],
     queryFn: () => userApi.getTenants(params),
+    enabled: options?.enabled ?? true,
   });
 }
 

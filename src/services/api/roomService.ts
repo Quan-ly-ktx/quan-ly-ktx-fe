@@ -55,10 +55,11 @@ type RoomDetailResponse = RoomSummaryResponse & {
 };
 
 // Room matrix
-export function useRoomMatrix(params?: { floor?: number; genderPolicy?: RoomGender; search?: string }) {
+export function useRoomMatrix(params?: { floor?: number; genderPolicy?: RoomGender; search?: string }, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ["room-matrix", params],
     queryFn: () => roomApi.getRoomMatrix(params),
+    enabled: options?.enabled ?? true,
   });
 }
 

@@ -60,10 +60,11 @@ export function useVehicleChangeRequest(id: string) {
 }
 
 // Admin vehicle hooks
-export function useAdminVehicles(params?: { search?: string; status?: VehicleStatus }) {
+export function useAdminVehicles(params?: { search?: string; status?: VehicleStatus }, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ["admin-vehicles", params],
     queryFn: () => vehicleApi.getAdminVehicles(params),
+    enabled: options?.enabled ?? true,
   });
 }
 
