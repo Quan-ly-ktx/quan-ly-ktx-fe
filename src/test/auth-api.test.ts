@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { apiClient } from "../services/api/client";
+import { apiClient } from "../services/api/client.ts";
 
 describe("authApi", () => {
   afterEach(() => {
