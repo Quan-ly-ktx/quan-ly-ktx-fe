@@ -408,7 +408,7 @@ export function LoginPage({
                     maxLength={6}
                   />
                 </label>
-                {env.USE_MOCK && <p className="mt-3 text-center text-xs text-slate-500">Mã demo (không gửi email): {demoOtp}. Có hiệu lực 5 phút, tối đa 5 lần thử.</p>}
+                {env.USE_MOCK && <p className="mt-3 text-center text-xs text-slate-500">Mã demo (không gửi email): 123456. Có hiệu lực 5 phút, tối đa 5 lần thử.</p>}
               </div>
             )}
             {forgotStep === 3 && (

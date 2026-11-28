@@ -15,31 +15,25 @@ import {
   canToggleBedMaintenance,
   getRoomOccupancy,
 } from "../../utils/roomCalculations.ts";
+import {
+  useRoomMatrix,
+  useRooms,
+  useArchivedRooms,
+  useCreateRoom,
+  useUpdateRoom,
+  useArchiveRoom,
+  useRestoreRoom,
+  useHardDeleteRoom,
+  useUpdateBedStatus,
+  useAmenities,
+} from "../../services/api/roomService.ts";
 
 export function RoomsPage({
-  rooms,
-  onRoomsChange,
-  onCreateRoom,
-  onUpdateRoom,
-  onDeleteRoom,
-  onDeleteMistakenRoom,
-  onArchiveRoom,
-  onRestoreRoom,
-  onUpdateBedStatus,
   tenants,
   contracts: propsContracts,
   onQuickOnboard,
   showToast,
 }: {
-  rooms: RoomRecord[];
-  onRoomsChange: (next: RoomRecord[]) => void | Promise<void>;
-  onCreateRoom?: (room: RoomRecord) => Promise<RoomRecord>;
-  onUpdateRoom?: (id: string, room: RoomRecord) => Promise<RoomRecord>;
-  onDeleteRoom?: (id: string) => Promise<void>;
-  onDeleteMistakenRoom?: (id: string) => Promise<void>;
-  onArchiveRoom?: (id: string) => Promise<void>;
-  onRestoreRoom?: (id: string) => Promise<RoomRecord>;
-  onUpdateBedStatus?: (bedId: string, status: BedStatus) => Promise<void>;
   tenants: TenantRecord[];
   contracts?: ContractRecord[];
   onQuickOnboard?: (roomCode: string, bedCode: string) => void;
@@ -59,8 +53,19 @@ export function RoomsPage({
   const [selectedRoom, setSelectedRoom] = useState<RoomRecord | null>(null);
   const [deleteRoom, setDeleteRoom] = useState<RoomRecord | null>(null);
 
-  const activeRooms = rooms.filter((r) => !r.deletedAt);
-  const archivedRooms = rooms.filter((r) => Boolean(r.deletedAt));
+  const { data: roomMatrix = [], refetch: refetchRoomMatrix } = useRoomMatrix({ floor: floor === "Tất cả" ? undefined : Number(floor), genderPolicy: gender === "Tất cả" ? undefined : gender, search: search || undefined });
+  const { data: archivedRoomsData = [] } = useArchivedRooms();
+  const { data: amenities = [] } = useAmenities();
+
+  const createRoomMutation = useCreateRoom();
+  const updateRoomMutation = useUpdateRoom("");
+  const archiveRoomMutation = useArchiveRoom();
+  const restoreRoomMutation = useRestoreRoom();
+  const hardDeleteRoomMutation = useHardDeleteRoom();
+  const updateBedStatusMutation = useUpdateBedStatus();
+
+  const activeRooms = roomMatrix.filter((r) => !r.deletedAt);
+  const archivedRooms = roomMatrix.filter((r) => Boolean(r.deletedAt)).concat(archivedRoomsData);
 
   const availableFloors = Array.from(
     new Set(activeRooms.map((r) => Number(r.floor))),
@@ -121,29 +126,27 @@ export function RoomsPage({
   const handleSaveRoom = async (savedRoom: RoomRecord, isEdit: boolean): Promise<boolean> => {
     try {
       if (isEdit) {
-        if (onUpdateRoom) {
-          const updated = await onUpdateRoom(savedRoom.id, savedRoom);
-          if (updated.code !== savedRoom.code || updated.gender !== savedRoom.gender ||
-              updated.basePrice !== savedRoom.basePrice ||
-              JSON.stringify(updated.amenities) !== JSON.stringify(savedRoom.amenities)) {
-            showToast("Dữ liệu trả về chưa phản ánh đầy đủ thay đổi; cần đồng bộ dịch vụ phòng.");
-            return false;
-          }
-        } else {
-          const updated = rooms.map((r) => (r.id === savedRoom.id ? savedRoom : r));
-          await onRoomsChange(updated);
-        }
+        await updateRoomMutation.mutateAsync({
+          roomNumber: savedRoom.code,
+          genderPolicy: savedRoom.gender,
+          basePrice: savedRoom.basePrice,
+          amenities: savedRoom.amenities?.map(a => ({ name: a.name, quantity: a.quantity })) || [],
+        });
         showToast(`Đã cập nhật cấu hình phòng ${savedRoom.code}`);
       } else {
-        if (onCreateRoom) {
-          await onCreateRoom(savedRoom);
-        } else {
-          await onRoomsChange([savedRoom, ...rooms]);
-        }
+        await createRoomMutation.mutateAsync({
+          roomNumber: savedRoom.code,
+          floor: savedRoom.floor,
+          roomType: savedRoom.type,
+          genderPolicy: savedRoom.gender,
+          basePrice: savedRoom.basePrice,
+          amenities: savedRoom.amenities?.map(a => ({ name: a.name, quantity: a.quantity })) || [],
+        });
         showToast(
           `Đã tạo phòng ${savedRoom.code} và tự động sinh ${savedRoom.total} vị trí giường`,
         );
       }
+      await refetchRoomMatrix();
       return true;
     } catch (err: unknown) {
       if (err instanceof Error) {
@@ -161,21 +164,13 @@ export function RoomsPage({
       return;
     }
     try {
-      if (onDeleteRoom) {
-        await onDeleteRoom(roomToArchive.id);
-      } else {
-        const updated = rooms.map((r) =>
-          r.id === roomToArchive.id
-            ? { ...r, deletedAt: new Date().toISOString() }
-            : r,
-        );
-        await onRoomsChange(updated);
-      }
+      await archiveRoomMutation.mutateAsync(roomToArchive.id);
       showToast(`Đã đưa phòng ${roomToArchive.code} vào lưu trữ`);
       setDeleteRoom(null);
       if (selectedRoom?.id === roomToArchive.id) {
         setSelectedRoom(null);
       }
+      await refetchRoomMatrix();
     } catch (err: unknown) {
       if (err instanceof Error) {
         showToast(err.message);
@@ -187,14 +182,11 @@ export function RoomsPage({
 
   const handleConfirmMistakenDelete = async (roomToDelete: RoomRecord) => {
     try {
-      if (onDeleteMistakenRoom) {
-        await onDeleteMistakenRoom(roomToDelete.id);
-      } else {
-        await onRoomsChange(rooms.filter((r) => r.id !== roomToDelete.id));
-      }
+      await hardDeleteRoomMutation.mutateAsync({ id: roomToDelete.id, type: "incorrect" });
       showToast(`Đã xóa vĩnh viễn phòng ${roomToDelete.code}. Mã phòng đã được giải phóng.`);
       setDeleteRoom(null);
       if (selectedRoom?.id === roomToDelete.id) setSelectedRoom(null);
+      await refetchRoomMatrix();
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : "Xóa phòng thất bại");
     }
@@ -202,13 +194,9 @@ export function RoomsPage({
 
   const handleRestoreRoom = async (roomToRestore: RoomRecord) => {
     try {
-      if (onRestoreRoom) {
-        await onRestoreRoom(roomToRestore.id);
-      } else {
-        const updated = rooms.map((r) => r.id === roomToRestore.id ? { ...r, deletedAt: undefined } : r);
-        await onRoomsChange(updated);
-      }
+      await restoreRoomMutation.mutateAsync(roomToRestore.id);
       showToast(`Đã khôi phục phòng ${roomToRestore.code} vào sơ đồ hoạt động`);
+      await refetchRoomMatrix();
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : "Khôi phục phòng thất bại");
     }
@@ -226,34 +214,20 @@ export function RoomsPage({
       return;
     }
 
-    const currentOverrides = room.bedOverrides ?? {};
-    const nextOverrides = {
-      ...currentOverrides,
-      [bedCode]: {
-        ...currentOverrides[bedCode],
-        status: newStatus,
-      },
-    };
-
     try {
-      if (onUpdateBedStatus) {
-        const bedId = room.bedOverrides?.[bedCode]?.id;
-        if (!bedId) {
-          showToast("Không có định danh giường để cập nhật; cần đồng bộ dữ liệu giường.");
-          return;
-        }
-        await onUpdateBedStatus(bedId, newStatus);
-      } else {
-        const updatedRooms = rooms.map((r) =>
-          r.id === room.id ? { ...r, bedOverrides: nextOverrides } : r,
-        );
-        await onRoomsChange(updatedRooms);
+      const bedId = room.bedOverrides?.[bedCode]?.id;
+      if (!bedId) {
+        showToast("Không có định danh giường để cập nhật; cần đồng bộ dữ liệu giường.");
+        return;
       }
+      const bedStatus = newStatus === "MAINTENANCE" ? "MAINTENANCE" : "AVAILABLE";
+      await updateBedStatusMutation.mutateAsync({ id: bedId, status: bedStatus });
       showToast(
         newStatus === "MAINTENANCE"
           ? `Đã chuyển giường ${room.code}-${bedCode} sang trạng thái Bảo trì`
           : `Đã mở lại giường ${room.code}-${bedCode} sẵn sàng đón khách`,
       );
+      await refetchRoomMatrix();
     } catch (err: unknown) {
       if (err instanceof Error) {
         showToast(err.message);
