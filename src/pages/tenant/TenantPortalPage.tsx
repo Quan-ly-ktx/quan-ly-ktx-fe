@@ -32,10 +32,7 @@ export function TenantPortal({
   tickets,
   invoices: externalInvoices,
   onSubmitInvoiceProof,
-  vehicles: externalVehicles,
   vehicleChangeRequests,
-  onCreateVehicle,
-  onRequestVehicleChange,
   onCreateTicket,
   onLogout,
   onUpdateTenantProfile,
@@ -47,10 +44,7 @@ export function TenantPortal({
   tickets: Ticket[];
   invoices?: Invoice[];
   onSubmitInvoiceProof?: (id: string, tenantId: string, proof: NonNullable<Invoice["proof"]>) => Promise<void>;
-  vehicles?: TenantVehicle[];
   vehicleChangeRequests?: VehicleChangeRequest[];
-  onCreateVehicle?: (vehicle: TenantVehicle) => Promise<void>;
-  onRequestVehicleChange?: (input: { tenantId: string; currentVehicleId: string; newVehicle: { plate: string; type: TenantVehicle["type"]; brand: string; color: string; registrationFront?: string; registrationBack?: string } }) => Promise<void>;
   onCreateTicket: (ticket: Ticket) => Promise<Ticket>;
   onUpdateTenantProfile?: (id: string, profile: Partial<Pick<TenantRecord, "name" | "cccd" | "email" | "phone" | "address" | "gender" | "emergencyContactName" | "emergencyContactPhone">>, actorRole?: "manager" | "tenant") => Promise<TenantRecord>;
   onLogout: () => void;
@@ -347,12 +341,8 @@ export function TenantPortal({
             )}
             {page === "vehicles" && (
               <TenantVehiclesPage
-                vehicles={myVehicles}
                 tenantId={tenant.id}
                 canRegister={isResident}
-                onCreateVehicle={handleCreateVehicle}
-                vehicleChangeRequests={vehicleChangeRequests?.filter((r) => r.tenantId === tenant.id)}
-                onRequestVehicleChange={onRequestVehicleChange}
                 showToast={showToast}
               />
             )}

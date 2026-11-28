@@ -11,7 +11,7 @@ import {
 import { money } from "../../utils/formatters.ts";
 import { getMockSnapshot } from "../../services/mock/mockStore.ts";
 import type { Priority, Ticket, QuickKind } from "../../types/index.ts";
-import { technicianService } from "../../services/technicianService.ts";
+import { useTechnicians } from "../../services/api/userService.ts";
 export type { QuickKind };
 const inputCls =
   "focus-ring h-10 w-full rounded-sm border border-slate-200 bg-white px-3 text-sm outline-none focus:border-brand-500";
@@ -70,22 +70,8 @@ function DispatchBody({
     open.find((t) => !t.assigneeStaffId)?.id ?? open[0]?.id ?? "",
   );
   const [tech, setTech] = useState("");
-  const [activeTechs, setActiveTechs] = useState<{ id: string; fullName: string }[]>([]);
-
-  useEffect(() => {
-    technicianService
-      .getTechnicians({ active: true })
-      .then((res) => {
-        const items = Array.isArray(res) ? res : res.items || [];
-        const active = items.filter((t) => t.active);
-        setActiveTechs(active);
-        setTech(active[0]?.id ?? "");
-      })
-      .catch(() => {
-        setActiveTechs([]);
-        setError("Không thể tải danh sách kỹ thuật viên.");
-      });
-  }, []);
+  const { data: technicians = [], isLoading: techLoading } = useTechnicians({ active: true });
+  const activeTechs = technicians.filter((t) => t.active);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);

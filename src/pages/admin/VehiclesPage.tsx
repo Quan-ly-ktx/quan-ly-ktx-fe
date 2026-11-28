@@ -8,6 +8,7 @@ import {
   type VehicleStatus,
 } from "../../types/tenant.ts";
 import { card, th, rowCls, inputCls, Badge, SearchBox, type Toast } from "./common.tsx";
+import { useAdminVehicles, useIssueVehicleCard, useRejectVehicle, useRevokeVehicleCard, useAdminVehicleChangeRequests, useApproveVehicleChangeRequest, useRejectVehicleChangeRequest } from "../../services/api/vehicleService.ts";
 
 type Vehicle = TenantVehicle;
 
@@ -194,28 +195,20 @@ function VehicleDetail({
 
 export function VehiclesPage({
   tenants,
-  vehicles: externalVehicles,
-  vehicleChangeRequests: externalChangeRequests,
   managerStaffId,
-  onIssueVehicleCard,
-  onRevokeVehicle,
-  onRejectVehicle,
-  onApproveVehicleChangeRequest,
-  onRejectVehicleChangeRequest,
   showToast,
 }: Toast & {
   managerStaffId?: string;
   tenants: TenantRecord[];
-  vehicles?: TenantVehicle[];
-  vehicleChangeRequests?: VehicleChangeRequest[];
-  onIssueVehicleCard: (id: string, cardCode: string, actorStaffId: string) => Promise<void>;
-  onRevokeVehicle: (id: string, actorStaffId: string) => Promise<void>;
-  onRejectVehicle?: (id: string, reason: string, actorStaffId?: string) => Promise<void>;
-  onApproveVehicleChangeRequest?: (requestId: string, actorStaffId?: string) => Promise<void>;
-  onRejectVehicleChangeRequest?: (requestId: string, reason: string, actorStaffId?: string) => Promise<void>;
+  showToast: (message: string) => void;
 }) {
-  const vehicles = externalVehicles ?? [];
-  const changeRequests = externalChangeRequests ?? [];
+  const { data: vehicles = [] } = useAdminVehicles();
+  const { data: changeRequests = [] } = useAdminVehicleChangeRequests();
+  const issueCard = useIssueVehicleCard();
+  const rejectVehicle = useRejectVehicle();
+  const revokeCard = useRevokeVehicleCard();
+  const approveChange = useApproveVehicleChangeRequest();
+  const rejectChange = useRejectVehicleChangeRequest();
 
   const [statusTab, setStatusTab] = useState<"ALL" | "PENDING" | "ACTIVE" | "CHANGES" | "REVOKED" | "REJECTED">("ALL");
   const [query, setQuery] = useState("");
@@ -260,10 +253,10 @@ export function VehiclesPage({
   });
 
   const handleRejectVehicle = async () => {
-    if (!rejectingVehicle || !rejectReason.trim() || !onRejectVehicle || busy) return;
+    if (!rejectingVehicle || !rejectReason.trim() || busy) return;
     setBusy(true);
     try {
-      await onRejectVehicle(rejectingVehicle.id, rejectReason.trim(), managerStaffId);
+      await rejectVehicle.mutateAsync({ id: rejectingVehicle.id, reason: rejectReason.trim() });
       showToast(`Đã từ chối cấp thẻ xe cho ${rejectingVehicle.plate || rejectingVehicle.brand}.`);
       setRejectingVehicle(null);
       setRejectReason("");
@@ -276,10 +269,10 @@ export function VehiclesPage({
   };
 
   const handleApproveChange = async (req: VehicleChangeRequest) => {
-    if (!onApproveVehicleChangeRequest || busy) return;
+    if (busy) return;
     setBusy(true);
     try {
-      await onApproveVehicleChangeRequest(req.id, managerStaffId);
+      await approveChange.mutateAsync(req.id);
       showToast(`Đã chấp thuận yêu cầu đổi xe cho khách ${tenantName(req.tenantId)}.`);
       setViewingChangeRequest(null);
     } catch (error) {
@@ -290,10 +283,10 @@ export function VehiclesPage({
   };
 
   const handleRejectChange = async () => {
-    if (!rejectChangeRequestTarget || !rejectChangeReason.trim() || !onRejectVehicleChangeRequest || busy) return;
+    if (!rejectChangeRequestTarget || !rejectChangeReason.trim() || busy) return;
     setBusy(true);
     try {
-      await onRejectVehicleChangeRequest(rejectChangeRequestTarget.id, rejectChangeReason.trim(), managerStaffId);
+      await rejectChange.mutateAsync({ id: rejectChangeRequestTarget.id, reason: rejectChangeReason.trim() });
       showToast(`Đã từ chối yêu cầu đổi xe ${rejectChangeRequestTarget.id}.`);
       setRejectChangeRequestTarget(null);
       setRejectChangeReason("");
@@ -493,6 +486,7 @@ export function VehiclesPage({
                           {s === "ISSUED" && (
                             <Button
                               className="h-8 rounded-sm border border-warning-200 bg-white px-2 text-xs font-semibold text-warning-700 hover:bg-warning-50"
+                              disabled={revokeCard.isPending}
                               onClick={async () => {
                                 if (!managerStaffId) {
                                   showToast("Thao tác quản trị yêu cầu quyền Quản lý đang hoạt động.");
@@ -500,7 +494,7 @@ export function VehiclesPage({
                                 }
                                 if (!confirm(`Thu hồi thẻ từ ${vehicle.cardCode} của xe ${vehicle.plate}?`)) return;
                                 try {
-                                  await onRevokeVehicle(vehicle.id, managerStaffId);
+                                  await revokeCard.mutateAsync(vehicle.id);
                                   showToast(`Đã thu hồi thẻ xe ${vehicle.plate}`);
                                 } catch (error) {
                                   showToast(error instanceof Error ? error.message : "Không thể thu hồi thẻ");
@@ -628,7 +622,7 @@ export function VehiclesPage({
                     return;
                   }
                   try {
-                    await onIssueVehicleCard(issuingVehicle.id, code, managerStaffId);
+                    await issueCard.mutateAsync({ id: issuingVehicle.id, cardCode: code });
                   } catch (error) {
                     showToast(error instanceof Error ? error.message : "Không thể cấp thẻ");
                     return;

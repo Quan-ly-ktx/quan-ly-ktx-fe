@@ -11,7 +11,7 @@ import {
 import { money } from "../../utils/formatters.ts";
 import type { Priority, Ticket } from "../../types/index.ts";
 import { card, th, rowCls, inputCls, Badge, type Toast } from "./common.tsx";
-import { technicianService } from "../../services/technicianService.ts";
+import { useTechnicians } from "../../services/api/userService.ts";
 import { getMockSnapshot } from "../../services/mock/mockStore.ts";
 import { getViolations, recordViolation, type IncidentViolation } from "../../services/mock/incidentStore.ts";
 import type { TechnicianResponse } from "../../types/technician.ts";
@@ -58,20 +58,9 @@ export function IncidentsPage({
   const [dispatchTech, setDispatchTech] = useState("");
   const [dispatchPriority, setDispatchPriority] = useState<Priority>("Bình thường");
   const [dispatchDeadline, setDispatchDeadline] = useState("");
-  const [activeTechnicians, setActiveTechnicians] = useState<TechnicianResponse[]>([]);
+  const { data: technicians = [], isLoading: techLoading } = useTechnicians({ active: true });
+  const activeTechnicians = technicians.filter((t) => t.active);
   const [previewPhoto, setPreviewPhoto] = useState<{ url: string; title: string } | null>(null);
-  useEffect(() => {
-    technicianService
-      .getTechnicians({ active: true })
-      .then((res) => {
-        const items = Array.isArray(res) ? res : res.items || [];
-        setActiveTechnicians(items.filter((t) => t.active));
-      })
-      .catch(() => {
-        setActiveTechnicians([]);
-        showToast("Không thể tải danh sách kỹ thuật viên đang hoạt động.");
-      });
-  }, []);
   const [viol, setViol] = useState<IncidentViolation | null>(null);
   const [tab, setTab] = useState<"repair" | "discipline">("repair");
   const [violations, setViolations] = useState<IncidentViolation[]>(() => env.USE_MOCK ? getViolations() : []);

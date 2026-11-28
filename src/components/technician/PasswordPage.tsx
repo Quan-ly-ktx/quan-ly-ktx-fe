@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Icon } from "../common/index.ts";
-import { demoChangePassword, demoLogout } from "../../services/mock/mockAuth.ts";
+import { authApi } from "../../services/api/authApi.ts";
 
 function PwInput({
   label,
@@ -90,9 +90,8 @@ export function PasswordPage({
         setServerError("");
         setPending(true);
         try {
-          demoChangePassword(f.old, f.next);
+          await authApi.changePassword({ oldPassword: f.old, newPassword: f.next, confirmPassword: f.confirm });
           if (onLogout) onLogout();
-          else demoLogout();
           onDone("Đã đổi mật khẩu. Vui lòng đăng nhập lại.");
         } catch {
           setServerError("Không thể đổi mật khẩu. Kiểm tra mật khẩu cũ và thử lại.");

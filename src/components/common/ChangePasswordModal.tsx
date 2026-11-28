@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { demoChangePassword, demoLogout } from "../../services/mock/mockAuth.ts";
+import { authApi } from "../../services/api/authApi.ts";
 import { Modal } from "./Modal.tsx";
 
 function PasswordField({
@@ -77,9 +77,8 @@ export function ChangePasswordModal({
     setServerError("");
     setPending(true);
     try {
-      demoChangePassword(f.old, f.next);
+      await authApi.changePassword({ oldPassword: f.old, newPassword: f.next, confirmPassword: f.confirm });
       if (onLogout) onLogout();
-      else demoLogout();
       onClose();
       onDone("Đã đổi mật khẩu. Vui lòng đăng nhập lại.");
     } catch {

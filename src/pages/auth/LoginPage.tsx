@@ -3,7 +3,7 @@ import type React from "react";
 import { Button, Icon, Modal } from "../../components/common/index.ts";
 import type { Role, LoginRequest } from "../../types/auth.ts";
 import { env } from "../../config/env.ts";
-import { forgotPassword, verifyOtp, resetPasswordFn } from "../../services/api/authApi.ts";
+import { forgotPassword, verifyOtp, resetPasswordFn } from "../../services/api/authService.ts";
 
 const demoAccounts: { role: Role; label: string; email: string }[] = [
   { role: "manager", label: "Quản lý", email: "manager@gmail.com" },
