@@ -1,5 +1,4 @@
 import type { Invoice, RoomRecord, TenantRecord, Ticket, ContractRecord } from "../../types/index.ts";
-import { getMockSnapshot } from "../../services/mock/mockStore.ts";
 import { getRoomOccupancy } from "../../utils/roomCalculations.ts";
 import { money } from "../../utils/formatters.ts";
 import { revenueForPeriod } from "../../utils/revenueForPeriod.ts";
@@ -13,10 +12,9 @@ function dateKey(value: string): string | null {
     ? `${year}-${month}-${day}` : null;
 }
 
-export function DashboardKPIs({ invoices, rooms, tenants, tickets, period, contracts: propsContracts }: {
-  invoices: Invoice[]; rooms: RoomRecord[]; tenants: TenantRecord[]; tickets: Ticket[]; period: string; contracts?: ContractRecord[];
+export function DashboardKPIs({ invoices, rooms, tenants, tickets, period, contracts }: {
+  invoices: Invoice[]; rooms: RoomRecord[]; tenants: TenantRecord[]; tickets: Ticket[]; period: string; contracts: ContractRecord[];
 }) {
-  const contracts = propsContracts ?? getMockSnapshot().contracts;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const occupancy = rooms.filter((room) => !room.deletedAt).map((room) => getRoomOccupancy(room, tenants, contracts));
   const total = occupancy.reduce((sum, item) => sum + item.total, 0);

@@ -2,8 +2,16 @@ import { useState } from "react";
 import { Button, Icon, PriorityTag } from "../common/index.ts";
 import { money } from "../../utils/formatters.ts";
 import type { Ticket } from "../../types/index.ts";
-import { readIncidentImage } from "../../services/mock/incidentImages.ts";
 import { statusStyle, where } from "./technicianConstants.ts";
+
+// Convert file to data URL for completion photo
+const readIncidentImage = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => (typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Không đọc được tệp")));
+    reader.onerror = () => reject(new Error("Không đọc được tệp"));
+    reader.readAsDataURL(file);
+  });
 
 export function TicketDetailPage({
   ticket,

@@ -10,7 +10,3 @@ export * from "./api/vehicleApi.ts";
 export * from "./api/vehicleService.ts";
 export * from "./api/roomApi.ts";
 export * from "./api/roomService.ts";
-
-// Legacy types (kept for compatibility - can be removed after full migration)
-export type { DormService } from "./dormService.ts";
-export type { TechnicianService } from "./technicianService.ts";

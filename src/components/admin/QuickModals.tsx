@@ -9,8 +9,8 @@ import {
   QrCode,
 } from "../common/index.ts";
 import { money } from "../../utils/formatters.ts";
-import { getMockSnapshot } from "../../services/mock/mockStore.ts";
 import type { Priority, Ticket, QuickKind } from "../../types/index.ts";
+import type { TenantRecord } from "../../types/tenant.ts";
 import { useTechnicians } from "../../services/api/userService.ts";
 export type { QuickKind };
 const inputCls =
@@ -185,8 +185,8 @@ function DispatchBody({
   );
 }
 
-function ReceiptBody({ onClose }: { onClose: () => void }) {
-  const tenantList = getMockSnapshot().tenants;
+function ReceiptBody({ onClose, tenants }: { onClose: () => void; tenants: TenantRecord[] }) {
+  const tenantList = tenants;
   const [who, setWho] = useState(tenantList[0]?.id ?? "");
   const [kind, setKind] = useState("Tiền phòng tháng 11");
   const [amount, setAmount] = useState("1200000");
@@ -279,8 +279,8 @@ function ReceiptBody({ onClose }: { onClose: () => void }) {
   );
 }
 
-function ReportBody({ onClose }: { onClose: () => void }) {
-  const tenantList = getMockSnapshot().tenants;
+function ReportBody({ onClose, tenants }: { onClose: () => void; tenants: TenantRecord[] }) {
+  const tenantList = tenants;
   const [who, setWho] = useState(tenantList[0]?.id ?? "");
   const [type, setType] = useState("Về muộn");
   const [level, setLevel] = useState("Nhắc nhở");
@@ -419,11 +419,15 @@ export function QuickModals({
   tickets,
   onAssign,
   onClose,
+  tenants = [],
+  rooms = [],
 }: {
   kind: QuickKind;
   tickets: Ticket[];
   onAssign: (id: string, tech?: string, priority?: Priority, deadline?: string) => Promise<void>;
   onClose: () => void;
+  tenants?: TenantRecord[];
+  rooms?: RoomRecord[];
 }) {
   return (
     <Modal

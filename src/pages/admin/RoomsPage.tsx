@@ -9,7 +9,6 @@ import { RoomDetailDrawer } from "../../components/admin/RoomDetailDrawer.tsx";
 import { RoomMatrixView } from "../../components/admin/RoomMatrixView.tsx";
 import { RoomTableView } from "../../components/admin/RoomTableView.tsx";
 import type { RoomRecord, TenantRecord, BedStatus, ContractRecord } from "../../types/index.ts";
-import { getMockSnapshot } from "../../services/mock/mockStore.ts";
 import {
   canDeleteRoom,
   canToggleBedMaintenance,

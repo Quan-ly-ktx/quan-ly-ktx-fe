@@ -1,5 +1,4 @@
 import { createContext, type ReactNode } from "react";
-import { person } from "../../services/mock/mockData.ts";
 import type { TicketStatus } from "../../types/incident.ts";
 import type { TenantVehicle } from "../../types/tenant.ts";
 export type { TenantVehicle };
@@ -7,10 +6,8 @@ export type { TenantVehicle };
 export type Page = "room" | "invoices" | "vehicles" | "report" | "violations";
 export type RequestKind = "extend" | "checkout";
 
-const ME = person("Nguyễn Hoàng Nam");
-
+// DEMO_TENANT provides fallback values when no real tenant data is available
 export const DEMO_TENANT = {
-  ...ME,
   floor: "Tầng 3",
   deposit: 1500000,
   name: "Nguyễn Hoàng Nam",
@@ -18,6 +15,13 @@ export const DEMO_TENANT = {
   room: "P.302",
   bed: "G02",
   contract: "HD-2026-0187",
+  cccd: "079203001187",
+  email: "nguyenhoangnam@gmail.com",
+  phone: "0901234567",
+  address: "Hà Nội",
+  gender: "Nam" as const,
+  emergencyContactName: "Nguyễn Văn A",
+  emergencyContactPhone: "0901234568",
 };
 
 export type TenantInfo = typeof DEMO_TENANT;

@@ -1,7 +1,6 @@
 import { Button } from "../common/Button.tsx";
 import { Icon } from "../common/Icon.tsx";
 import { money } from "../../utils/formatters.ts";
-import { getMockSnapshot } from "../../services/mock/mockStore.ts";
 import type { RoomRecord, TenantRecord, ContractRecord } from "../../types/index.ts";
 import type { RoomOccupancySummary } from "../../utils/roomCalculations.ts";
 import { canDeleteRoom } from "../../utils/roomCalculations.ts";
@@ -9,7 +8,7 @@ import { canDeleteRoom } from "../../utils/roomCalculations.ts";
 export function RoomDetailDrawer({
   room,
   tenants,
-  contracts: propsContracts,
+  contracts,
   onClose,
   onEdit,
   onArchive,
@@ -18,7 +17,7 @@ export function RoomDetailDrawer({
 }: {
   room: (RoomRecord & { occupancy: RoomOccupancySummary }) | null;
   tenants: TenantRecord[];
-  contracts?: ContractRecord[];
+  contracts: ContractRecord[];
   onClose: () => void;
   onEdit: (room: RoomRecord) => void;
   onArchive: (room: RoomRecord) => void;
@@ -29,7 +28,6 @@ export function RoomDetailDrawer({
     newStatus: "AVAILABLE" | "MAINTENANCE",
   ) => void;
 }) {
-  const contracts = propsContracts ?? getMockSnapshot().contracts;
   if (!room) return null;
 
   const isDeletable = canDeleteRoom(room.id, contracts) && room.occupancy.occupied === 0;

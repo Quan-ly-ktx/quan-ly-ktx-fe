@@ -206,6 +206,8 @@ export default function App() {
         onLogout={handleLogout}
         showToast={showToast}
         invoices={invoices}
+        tenants={tenants}
+        rooms={roomMatrix}
       >
         <div className="mx-auto max-w-[1280px]">
           {activeNav === "Bảng điều khiển" && (
@@ -384,6 +386,8 @@ export default function App() {
           tickets={tickets}
           onAssign={handleAssignTicket}
           onClose={() => setQuick(null)}
+          tenants={tenants}
+          rooms={roomMatrix}
         />
       )}
 

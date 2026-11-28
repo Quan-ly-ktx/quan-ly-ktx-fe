@@ -9,7 +9,6 @@ import {
 } from "../../components/common/index.ts";
 import { money } from "../../utils/formatters.ts";
 import ExcelJS from "exceljs";
-import { dormService } from "../../services/dormService.ts";
 import { env } from "../../config/env.ts";
 import type { Invoice } from "../../types/invoice.ts";
 import type { TenantRecord } from "../../types/tenant.ts";
@@ -19,6 +18,16 @@ import { card, th, rowCls, Badge, SearchBox, Stat, type Toast } from "./common.t
 
 const invTone = (s: Invoice["status"], lateDays: number) =>
   s === "Đã thu" ? "success" : s === "Chờ xác nhận" ? "brand" : lateDays > 0 ? "danger" : "warning";
+
+// Get current business date (VN timezone)
+const getBusinessDate = (): string => {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+};
 
 export function InvoicesPage({
   records: propsRecords,
@@ -52,7 +61,7 @@ export function InvoicesPage({
   const [selected, setSelected] = useState<Invoice | null>(null);
   const [cashInvoice, setCashInvoice] = useState<Invoice | null>(null);
   const [saving, setSaving] = useState(false);
-  const currentToday = dormService.getBusinessDate();
+  const currentToday = getBusinessDate();
   const isLate = (i: Invoice) => calculateOverdueDays(i.due, i.status, currentToday) > 0;
   const lateDays = (i: Invoice) => calculateOverdueDays(i.due, i.status, currentToday);
   const person = (id: string | undefined) => tenants.find((tenant) => tenant.id === id);
@@ -161,7 +170,10 @@ export function InvoicesPage({
                   const [y, m] = currentToday.split("-").map(Number);
                   const nextMonth = `${y + (m === 12 ? 1 : 0)}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01`;
                   try {
-                    const action = onIssueInvoices ?? ((p: string) => dormService.issueInvoices(p));
+                    const action = onIssueInvoices ?? (async (_p: string) => {
+                      showToast("Mock: Không thể phát hành hóa đơn khi USE_MOCK=true (cần BE).");
+                      return [] as Invoice[];
+                    });
                     const issued = await action(nextMonth);
                     if (issued.length > 0) {
                       showToast(`Đã phát hành ${issued.length} hóa đơn mới kỳ ${nextMonth.slice(0, 7)}`);

@@ -3,7 +3,6 @@ import { Modal } from "../common/Modal.tsx";
 import { Button } from "../common/Button.tsx";
 import { Icon } from "../common/Icon.tsx";
 import { money } from "../../utils/formatters.ts";
-import { getMockSnapshot } from "../../services/mock/mockStore.ts";
 import type { AmenityItem, RoomGender, RoomRecord, RoomType, TenantRecord, ContractRecord } from "../../types/index.ts";
 import {
   canChangeGenderPolicy,
@@ -59,11 +58,10 @@ export function AddEditRoomModal({
   tenants: TenantRecord[];
   activeRooms: RoomRecord[];
   availableFloors: number[];
-  contracts?: ContractRecord[];
+  contracts: ContractRecord[];
   onSave: (room: RoomRecord, isEdit: boolean) => Promise<boolean>;
   showToast: (message: string) => void;
 }) {
-  const contracts = propsContracts ?? getMockSnapshot().contracts;
   const [formCode, setFormCode] = useState("");
   const [formFloor, setFormFloor] = useState<number>(1);
   const [formType, setFormType] = useState<RoomType>("6 giường");

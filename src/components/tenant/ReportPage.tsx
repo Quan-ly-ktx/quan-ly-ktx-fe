@@ -3,7 +3,15 @@ import type React from "react";
 import { Button, Drawer, Icon, Modal, PriorityPicker, PriorityTag } from "../common/index.ts";
 import type { Priority, Ticket } from "../../types/incident.ts";
 import { TenantCtx, ticketTone } from "./tenantConstants.tsx";
-import { readIncidentImage } from "../../services/mock/incidentImages.ts";
+
+// Convert file to data URL for incident image
+const readIncidentImage = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => (typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Không đọc được tệp")));
+    reader.onerror = () => reject(new Error("Không đọc được tệp"));
+    reader.readAsDataURL(file);
+  });
 
 const categories = ["Điện", "Nước", "Internet", "Nội thất", "Tiện ích", "Khác"];
 

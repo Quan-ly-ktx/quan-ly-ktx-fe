@@ -4,8 +4,13 @@ import type { Ticket } from "../../types/incident.ts";
 import type { Invoice } from "../../types/invoice.ts";
 import type { ContractRecord, TenantRecord, VehicleChangeRequest } from "../../types/tenant.ts";
 import { invoicesForTenant } from "../../utils/invoiceOwnership.ts";
-import { getIncidentNotifications, getViolations, markIncidentNotificationRead, subscribeIncidentStore } from "../../services/mock/incidentStore.ts";
 import { env } from "../../config/env.ts";
+
+// Mock incident functions (only used when USE_MOCK=true)
+const getIncidentNotifications = (_tenantId: string) => [] as any[];
+const getViolations = (_tenantId: string) => [] as any[];
+const markIncidentNotificationRead = () => {};
+const subscribeIncidentStore = (_cb: () => void) => () => {};
 import {
   DEMO_TENANT,
   initialsOf,

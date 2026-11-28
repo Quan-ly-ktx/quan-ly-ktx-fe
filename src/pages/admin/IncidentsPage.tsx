@@ -12,16 +12,31 @@ import { money } from "../../utils/formatters.ts";
 import type { Priority, Ticket } from "../../types/index.ts";
 import { card, th, rowCls, inputCls, Badge, type Toast } from "./common.tsx";
 import { useTechnicians } from "../../services/api/userService.ts";
-import { getMockSnapshot } from "../../services/mock/mockStore.ts";
-import { getViolations, recordViolation, type IncidentViolation } from "../../services/mock/incidentStore.ts";
 import type { TechnicianResponse } from "../../types/technician.ts";
 import type { TenantRecord } from "../../types/tenant.ts";
 import { env } from "../../config/env.ts";
+
+// Local incident violation types (replace when incident API is available)
+type IncidentViolation = {
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  type: string;
+  level: "Nhắc nhở" | "Cảnh cáo" | "Phạt tiền";
+  fine?: number;
+  note: string;
+  date: string;
+  createdAt: string;
+};
 
 const violationTypes = ["Về muộn", "Gây ồn", "Vệ sinh", "Khách ngoài", "Hút thuốc / cháy nổ", "Khác"];
 
 const lvlTone = (l: IncidentViolation["level"]) =>
   l === "Phạt tiền" ? "danger" : l === "Cảnh cáo" ? "warning" : "slate";
+
+// Mock incident store (only used when USE_MOCK=true)
+const getViolations = () => [] as IncidentViolation[];
+const recordViolation = (_tenant: TenantRecord, _data: Partial<IncidentViolation>) => {};
 const parseDeadlineToDateInput = (d?: string): string => {
   if (!d) return new Date().toISOString().split("T")[0];
   const parts = d.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
@@ -47,13 +62,12 @@ export function IncidentsPage({
   tickets,
   onAssign,
   showToast,
-  tenants: propsTenants,
+  tenants,
 }: Toast & {
   tickets: Ticket[];
   onAssign: (id: string, tech?: string, priority?: Priority, deadline?: string) => Promise<void>;
-  tenants?: TenantRecord[];
+  tenants: TenantRecord[];
 }) {
-  const tenants = propsTenants ?? getMockSnapshot().tenants;
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [dispatchTech, setDispatchTech] = useState("");
   const [dispatchPriority, setDispatchPriority] = useState<Priority>("Bình thường");

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Icon } from "../common/index.ts";
 import { money } from "../../utils/formatters.ts";
-import { getMockSnapshot } from "../../services/mock/mockStore.ts";
 import type { Invoice } from "../../types/invoice.ts";
+import type { TenantRecord } from "../../types/tenant.ts";
+import type { RoomRecord } from "../../types/room.ts";
 import type { IconName } from "../../types/shared.ts";
 
 
@@ -17,11 +18,14 @@ type Hit = {
 export function GlobalSearch({
   onNavigate,
   invoices = [],
+  tenants = [],
+  rooms = [],
 }: {
   onNavigate: (label: string) => void;
   invoices?: Invoice[];
+  tenants?: TenantRecord[];
+  rooms?: RoomRecord[];
 }) {
-  const { tenants, rooms } = getMockSnapshot();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);

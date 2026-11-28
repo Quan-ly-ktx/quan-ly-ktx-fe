@@ -1,6 +1,5 @@
 import { Button } from "../common/Button.tsx";
 import { money } from "../../utils/formatters.ts";
-import { getMockSnapshot } from "../../services/mock/mockStore.ts";
 import type { RoomRecord, TenantRecord, ContractRecord } from "../../types/index.ts";
 import { canDeleteRoom, getRoomOccupancy } from "../../utils/roomCalculations.ts";
 
@@ -8,7 +7,7 @@ export function RoomTableView({
   filteredRooms,
   activeRooms,
   tenants,
-  contracts: propsContracts,
+  contracts,
   onSelectRoom,
   onEditRoom,
   onDeleteRoom,
@@ -16,12 +15,11 @@ export function RoomTableView({
   filteredRooms: RoomRecord[];
   activeRooms: RoomRecord[];
   tenants: TenantRecord[];
-  contracts?: ContractRecord[];
+  contracts: ContractRecord[];
   onSelectRoom: (room: RoomRecord) => void;
   onEditRoom: (room: RoomRecord) => void;
   onDeleteRoom: (room: RoomRecord) => void;
 }) {
-  const contracts = propsContracts ?? getMockSnapshot().contracts;
   return (
     <section className="overflow-hidden rounded-sm border border-slate-200 bg-white shadow-xs">
       <div className="overflow-x-auto">
