@@ -3,10 +3,14 @@ import type React from "react";
 import { Button, Icon, Modal } from "../../components/common/index.ts";
 import type { Role, LoginRequest } from "../../types/auth.ts";
 import { env } from "../../config/env.ts";
-import { demoRequestOtp, demoResetPassword, demoVerifyOtp } from "../../services/mock/mockAuth.ts";
-import { getMockSnapshot } from "../../services/mock/mockStore.ts";
+import { forgotPassword, verifyOtp, resetPasswordFn } from "../../services/api/authApi.ts";
 
-
+const demoAccounts: { role: Role; label: string; email: string }[] = [
+  { role: "manager", label: "Quản lý", email: "manager@gmail.com" },
+  { role: "tenant", label: "Người thuê", email: "079203001187" },
+  { role: "tenant", label: "Khách đã checkout", email: "000000000001" },
+  { role: "technician", label: "Kỹ thuật viên", email: "thinh.vv@ktxhub.vn" },
+];
 
 export function LoginPage({
   onLogin,
@@ -15,21 +19,8 @@ export function LoginPage({
 }) {
   const technicianEmail = useMemo(() => {
     if (!env.USE_MOCK) return "thinh.vv@ktxhub.vn";
-    try {
-      const state = getMockSnapshot();
-      const tech = state.staff.find((s) => s.id === "tech-1" && s.active);
-      return tech?.email ?? "thinh.vv@ktxhub.vn";
-    } catch {
-      return "thinh.vv@ktxhub.vn";
-    }
+    return "thinh.vv@ktxhub.vn";
   }, []);
-
-  const demoAccounts: { role: Role; label: string; email: string }[] = [
-    { role: "manager", label: "Quản lý", email: "manager@gmail.com" },
-    { role: "tenant", label: "Người thuê", email: "079203001187" },
-    { role: "tenant", label: "Khách đã checkout", email: "000000000001" },
-    { role: "technician", label: "Kỹ thuật viên", email: technicianEmail },
-  ];
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -41,7 +32,6 @@ export function LoginPage({
   const [forgotStep, setForgotStep] = useState(1);
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotOtp, setForgotOtp] = useState("");
-  const [demoOtp, setDemoOtp] = useState("");
   const [resetToken, setResetToken] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -83,7 +73,8 @@ export function LoginPage({
       }
       setForgotLoading(true);
       try {
-        setDemoOtp(demoRequestOtp(forgotEmail));
+        const result = await forgotPassword(forgotEmail);
+        setResetToken(result.recoveryRequestId);
         setForgotStep(2);
       } catch {
         setForgotError("Không thể xử lý yêu cầu. Vui lòng thử lại.");
@@ -97,7 +88,8 @@ export function LoginPage({
       }
       setForgotLoading(true);
       try {
-        demoVerifyOtp(forgotEmail, forgotOtp);
+        const result = await verifyOtp(resetToken, forgotOtp);
+        setResetToken(result.resetToken);
         setForgotStep(3);
       } catch {
         setForgotError("Mã không hợp lệ hoặc đã hết hạn.");
@@ -115,7 +107,7 @@ export function LoginPage({
       }
       setForgotLoading(true);
       try {
-        demoResetPassword(forgotEmail, newPassword);
+        await resetPasswordFn(resetToken, newPassword, confirmPassword);
         setForgotSuccess("Nếu tài khoản hợp lệ, mật khẩu đã được đặt lại. Hãy thử đăng nhập.");
         window.setTimeout(() => {
           setForgotOpen(false);
@@ -347,7 +339,6 @@ export function LoginPage({
             setForgotError("");
             setForgotSuccess("");
             setForgotOtp("");
-            setDemoOtp("");
             setResetToken("");
             setNewPassword("");
             setConfirmPassword("");

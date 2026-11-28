@@ -2,6 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authApi } from "./authApi.ts";
 import { setTokens, clearTokens } from "./tokens.ts";
 import type { LoginRequest, UserProfileResponse, ChangePasswordRequest } from "../types/auth.ts";
+import { getRefreshToken } from "./tokens.ts";
+
+// Export convenience functions for non-hook usage (e.g., in LoginPage)
+export const forgotPassword = authApi.forgotPassword;
+export const verifyOtp = authApi.verifyOtp;
+export const resetPasswordFn = authApi.resetPassword;
 
 export function useLogin() {
   const queryClient = useQueryClient();
@@ -75,12 +81,6 @@ export function useUpdateProfile() {
       queryClient.invalidateQueries({ queryKey: ["profile"] });
     },
   });
-}
-
-// Helper function for refreshToken
-function getRefreshToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("ktx_refresh_token");
 }
 
 // Re-export AuthResponse for typing
