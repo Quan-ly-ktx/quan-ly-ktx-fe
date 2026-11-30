@@ -7,12 +7,11 @@ import {
   Select,
 } from "../../components/common/index.ts";
 import { money } from "../../utils/formatters.ts";
+import { isSlotAvailable } from "../../utils/roomCalculations.ts";
 import type { OnboardingInput, OnboardingResult, TenantRecord, ContractRecord } from "../../types/tenant.ts";
 import type { Invoice, RoomRecord } from "../../types/index.ts";
-import { isSlotAvailable } from "../../utils/roomCalculations.ts";
-import { getViolations } from "../../services/mock/incidentStore.ts";
-import { getMockSnapshot } from "../../services/mock/mockStore.ts";
-import { env } from "../../config/env.ts";
+import { useOnboard } from "../../services/api/roomService.ts";
+import { useTenants, useUpdateTenant, useResetTenantPassword } from "../../services/api/userService.ts";
 
 const emptyTenantForm: {
   name: string;
@@ -39,27 +38,20 @@ const emptyTenantForm: {
 };
 
 export function TenantsPage({
-  tenants,
   rooms,
-  onOnboard,
-  onUpdateTenantProfile,
-  invoices = [],
   initialSlot = null,
   onClearInitialSlot,
-  contracts: propsContracts,
   showToast,
 }: {
-  tenants: TenantRecord[];
   rooms: RoomRecord[];
-  onOnboard: (input: OnboardingInput) => Promise<OnboardingResult>;
-  onUpdateTenantProfile: (id: string, profile: Partial<Pick<TenantRecord, "name" | "cccd" | "email" | "phone" | "address" | "gender" | "emergencyContactName" | "emergencyContactPhone">>, actorRole?: "manager" | "tenant") => Promise<TenantRecord>;
-  invoices?: Invoice[];
-  contracts?: ContractRecord[];
   initialSlot?: { roomId: string; bedId: string } | null;
   onClearInitialSlot?: () => void;
   showToast: (message: string) => void;
 }) {
-  const contracts = propsContracts ?? getMockSnapshot().contracts;
+  const { data: tenants = [], refetch } = useTenants();
+  const onboard = useOnboard();
+  const updateTenant = useUpdateTenant("");
+  const resetTenantPwd = useResetTenantPassword();
   const [addOpen, setAddOpen] = useState(false);
   const [selected, setSelected] = useState<TenantRecord | null>(null);
   const [profileDraft, setProfileDraft] = useState<TenantRecord | null>(null);
@@ -107,7 +99,7 @@ export function TenantsPage({
     Array.from({ length: room.total }, (_, index) => {
       const bed = `G${String(index + 1).padStart(2, "0")}`;
       return { room: room.code, roomId: room.id, bed, floor: room.floor, monthlyRent: room.basePrice, bedId: room.bedOverrides?.[bed]?.id, status: room.bedOverrides?.[bed]?.status };
-    }).filter((slot) => slot.bedId && slot.status === "AVAILABLE" && isSlotAvailable(contracts, slot.roomId, slot.bedId)),
+    }).filter((slot) => slot.bedId && slot.status === "AVAILABLE" && isSlotAvailable(tenants, slot.roomId, slot.bedId)),
   );
 
   const chosenSlot = availableSlots.find(
@@ -117,17 +109,24 @@ export function TenantsPage({
   const createTenant = async () => {
     if (!chosenSlot?.bedId) return showToast("Vui lòng chọn vị trí thuê còn trống");
     try {
-      const result = await onOnboard({
-        name: form.name, gender: form.gender, phone: form.phone.replace(/\s/g, ""), cccd: form.cccd,
-        email: form.email, address: form.address, bedId: chosenSlot.bedId, startDate: form.start,
-        endDate: form.end, deposit: form.deposit ? Number(form.deposit) : chosenSlot.monthlyRent,
+      const result = await onboard.mutateAsync({
+        fullName: form.name,
+        gender: form.gender,
+        idCardNumber: form.cccd,
+        phone: form.phone.replace(/\s/g, ""),
+        email: form.email,
+        permanentAddress: form.address,
+        bedId: chosenSlot.bedId,
+        startDate: form.start,
+        endDate: form.end,
+        depositAmount: form.deposit ? Number(form.deposit) : chosenSlot.monthlyRent,
       });
       setForm(emptyTenantForm);
       setAddOpen(false);
-      if (result.initialPassword) setCreatedAccountModal({
+      if (result.account?.initialPassword) setCreatedAccountModal({
         name: result.tenant.name, cccd: result.tenant.cccd, email: result.tenant.email,
         phone: result.tenant.phone, roomBed: `${result.tenant.room} · ${result.tenant.bed}`,
-        initialPassword: result.initialPassword,
+        initialPassword: result.account.initialPassword,
       });
       showToast("Đã tiếp nhận và phát hành hóa đơn tháng đầu.");
     } catch (error) {
@@ -493,7 +492,7 @@ export function TenantsPage({
                   </label>
                 ))}
                 <label>Giới tính <select value={profileDraft.gender} onChange={(event) => setProfileDraft({ ...profileDraft, gender: event.target.value === "Nữ" ? "Nữ" : "Nam" })}><option>Nam</option><option>Nữ</option></select></label>
-                <Button onClick={() => { void (async () => { try { const updated = await onUpdateTenantProfile(selected.id, profileDraft); setSelected(updated); setProfileDraft(null); showToast("Đã lưu hồ sơ."); } catch (error) { showToast(error instanceof Error ? error.message : "Không thể lưu hồ sơ."); } })(); }}>Lưu hồ sơ</Button>
+                <Button onClick={() => { void (async () => { try { const updated = await updateTenant.mutateAsync(profileDraft); setSelected(updated); setProfileDraft(null); showToast("Đã lưu hồ sơ."); } catch (error) { showToast(error instanceof Error ? error.message : "Không thể lưu hồ sơ."); } })(); }}>Lưu hồ sơ</Button>
                 <Button onClick={() => setProfileDraft(null)}>Hủy</Button>
               </div>
             ) : (
@@ -565,9 +564,7 @@ export function TenantsPage({
             )}
             {profileTab === "Kỷ luật & Vi phạm" && (
               <div className="space-y-2">
-                {!env.USE_MOCK ? <p>API lịch sử vi phạm chưa được tích hợp.</p> : getViolations(selected.id).length === 0 ? <p>Không có biên bản vi phạm.</p> : getViolations(selected.id).map((item) => (
-                  <p key={item.id}>{item.date} · {item.type} · {item.level}{item.fine ? ` · ${money(item.fine)}` : ""}</p>
-                ))}
+                <p>API lịch sử vi phạm chưa được tích hợp.</p>
               </div>
             )}
           </div>

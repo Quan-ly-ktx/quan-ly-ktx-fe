@@ -3,6 +3,8 @@ import { AdminSidebar } from "./AdminSidebar.tsx";
 import { AdminHeader } from "./AdminHeader.tsx";
 import { ChangePasswordModal } from "../common/index.ts";
 import type { Invoice } from "../../types/index.ts";
+import type { TenantRecord } from "../../types/tenant.ts";
+import type { RoomRecord } from "../../types/room.ts";
 
 export function AdminShell({
   activeNav,
@@ -10,6 +12,8 @@ export function AdminShell({
   onLogout,
   showToast,
   invoices,
+  tenants,
+  rooms,
   children,
 }: {
   activeNav: string;
@@ -17,6 +21,8 @@ export function AdminShell({
   onLogout: () => void;
   showToast: (msg: string) => void;
   invoices?: Invoice[];
+  tenants?: TenantRecord[];
+  rooms?: RoomRecord[];
   children: ReactNode;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -51,6 +57,8 @@ export function AdminShell({
           onLogout={onLogout}
           onOpenPassword={() => setPasswordOpen(true)}
           invoices={invoices}
+          tenants={tenants}
+          rooms={rooms}
         />
 
         <main className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 lg:py-8">

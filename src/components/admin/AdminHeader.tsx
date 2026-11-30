@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Button, Icon } from "../common/index.ts";
 import { GlobalSearch } from "./GlobalSearch.tsx";
 import type { Invoice } from "../../types/index.ts";
+import type { TenantRecord } from "../../types/tenant.ts";
+import type { RoomRecord } from "../../types/room.ts";
 import type { IconName } from "../../types/shared.ts";
 
 const alerts = [

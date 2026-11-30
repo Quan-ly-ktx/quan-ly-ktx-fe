@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Button, Drawer } from "../common/index.ts";
 import { money } from "../../utils/formatters.ts";
-import { getMockSnapshot } from "../../services/mock/mockStore.ts";
 import type { Invoice } from "../../types/invoice.ts";
 import type { TenantRecord } from "../../types/tenant.ts";
 import { card, th, rowCls, Badge, type Toast } from "./common.tsx";
@@ -17,9 +16,8 @@ const floors = [
 export function DashboardInsights({
   records,
   showToast,
-  tenants: propsTenants,
-}: Toast & { records: Invoice[]; tenants?: TenantRecord[] }) {
-  const tenants = propsTenants ?? getMockSnapshot().tenants;
+  tenants,
+}: Toast & { records: Invoice[]; tenants: TenantRecord[] }) {
   const [debtor, setDebtor] = useState<Invoice | null>(null);
   const debtors = records.filter((invoice) => invoice.status !== "Đã thu");
 

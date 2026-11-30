@@ -6,6 +6,12 @@ import {
   type VehicleChangeRequest,
   type VehicleStatus,
 } from "../../types/tenant.ts";
+import {
+  useMyVehicles,
+  useRegisterVehicle,
+  useVehicleChangeRequests,
+  useCreateVehicleChangeRequest,
+} from "../../services/api/vehicleService.ts";
 
 function readImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -32,33 +38,19 @@ const CHANGE_STATUS_TONES: Record<VehicleChangeRequest["status"], string> = {
 };
 
 export function TenantVehiclesPage({
-  vehicles,
-  vehicleChangeRequests = [],
-  onCreateVehicle,
-  onRequestVehicleChange,
-  showToast,
   tenantId,
   canRegister,
+  showToast,
 }: {
-  vehicles: TenantVehicle[];
-  vehicleChangeRequests?: VehicleChangeRequest[];
-  onCreateVehicle: (vehicle: TenantVehicle) => Promise<void>;
-  onRequestVehicleChange?: (input: {
-    tenantId: string;
-    currentVehicleId: string;
-    newVehicle: {
-      plate: string;
-      type: TenantVehicle["type"];
-      brand: string;
-      color: string;
-      registrationFront?: string;
-      registrationBack?: string;
-    };
-  }) => Promise<void>;
-  showToast: (message: string) => void;
   tenantId: string | undefined;
   canRegister: boolean;
+  showToast: (message: string) => void;
 }) {
+  const { data: vehicles = [], isLoading: vehiclesLoading } = useMyVehicles();
+  const { data: vehicleChangeRequests = [], isLoading: vcrLoading } = useVehicleChangeRequests();
+  const registerVehicleMutation = useRegisterVehicle();
+  const createVehicleChangeRequestMutation = useCreateVehicleChangeRequest();
+
   const [open, setOpen] = useState(false);
   const [selectedVehicle, setSelectedVehicle] = useState<TenantVehicle | null>(null);
   const [previewPhoto, setPreviewPhoto] = useState<{ url: string; title: string } | null>(null);
@@ -109,6 +101,16 @@ export function TenantVehiclesPage({
     (r) => r.tenantId === tenantId && r.status === "PENDING",
   );
 
+  function dataUrlToFile(dataUrl: string, filename: string): File {
+    const arr = dataUrl.split(",");
+    const mime = arr[0].match(/:(.*?);/)?.[1] || "image/png";
+    const bstr = atob(arr[1]);
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    while (n--) u8arr[n] = bstr.charCodeAt(n);
+    return new File([u8arr], filename, { type: mime });
+  }
+
   const submit = async () => {
     if (!valid || hasVehicle || !registrationAllowed || !tenantId) {
       showToast(
@@ -118,22 +120,16 @@ export function TenantVehiclesPage({
       );
       return;
     }
+    const formData = new FormData();
+    formData.append("vehicleType", type);
+    formData.append("brand", brand.trim());
+    formData.append("color", color.trim());
+    if (plate.trim()) formData.append("licensePlate", plate.trim().toUpperCase());
+    if (front) formData.append("frontImage", dataUrlToFile(front, "front.jpg"));
+    if (back) formData.append("backImage", dataUrlToFile(back, "back.jpg"));
+
     try {
-      await onCreateVehicle({
-        id: `XE-${crypto.randomUUID()}`,
-        tenantId,
-        plate: plate.trim().toUpperCase(),
-        type,
-        brand: brand.trim(),
-        color: color.trim(),
-        registration: front && back ? "Đủ 2 mặt" : "Chưa có",
-        registrationFront: front || undefined,
-        registrationBack: back || undefined,
-        cardStatus: "Chưa cấp thẻ",
-        status: "Chờ duyệt",
-        vehicleStatus: "PENDING_CARD",
-        registeredAt: new Date().toISOString(),
-      });
+      await registerVehicleMutation.mutateAsync(formData);
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Không thể đăng ký phương tiện");
       return;
@@ -144,26 +140,24 @@ export function TenantVehiclesPage({
     setColor("");
     setFront("");
     setBack("");
-    showToast("Đã lưu đăng ký xe trong dữ liệu demo.");
+    showToast("Đã gửi đăng ký xe. Vui lòng chờ duyệt.");
   };
 
   const submitChangeRequest = async () => {
-    if (!selectedVehicle || !onRequestVehicleChange || !tenantId || changeBusy) return;
+    if (!selectedVehicle || !tenantId || changeBusy) return;
     setChangeBusy(true);
     setChangeError("");
     try {
-      await onRequestVehicleChange({
-        tenantId,
-        currentVehicleId: selectedVehicle.id,
-        newVehicle: {
-          plate: changePlate.trim().toUpperCase(),
-          type: changeType,
-          brand: changeBrand.trim(),
-          color: changeColor.trim(),
-          registrationFront: changeFront || undefined,
-          registrationBack: changeBack || undefined,
-        },
-      });
+      const formData = new FormData();
+      formData.append("currentVehicleId", selectedVehicle.id);
+      formData.append("proposedVehicleType", changeType);
+      formData.append("proposedBrand", changeBrand.trim());
+      formData.append("proposedColor", changeColor.trim());
+      if (changePlate.trim()) formData.append("proposedLicensePlate", changePlate.trim().toUpperCase());
+      if (changeFront) formData.append("frontImage", dataUrlToFile(changeFront, "front.jpg"));
+      if (changeBack) formData.append("backImage", dataUrlToFile(changeBack, "back.jpg"));
+
+      await createVehicleChangeRequestMutation.mutateAsync(formData);
       showToast("Đã gửi yêu cầu đổi phương tiện tới Ban Quản lý.");
       setChangeModalOpen(false);
       setSelectedVehicle(null);

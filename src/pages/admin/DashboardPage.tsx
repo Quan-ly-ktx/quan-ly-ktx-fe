@@ -1,32 +1,26 @@
 import { useState } from "react";
 import { Button } from "../../components/common/index.ts";
 import type { Invoice, QuickKind, RoomRecord, TenantRecord, Ticket, ContractRecord } from "../../types/index.ts";
-import { getMockSnapshot } from "../../services/mock/mockStore.ts";
 import { DashboardKPIs } from "../../components/admin/DashboardKPIs.tsx";
 import { DashboardCharts } from "../../components/admin/DashboardCharts.tsx";
 
 export function DashboardPage({
   invoices,
   onNavigate,
-  rooms: propsRooms,
-  tenants: propsTenants,
-  tickets: propsTickets,
-  contracts: propsContracts,
+  rooms,
+  tenants,
+  tickets,
+  contracts,
 }: {
   invoices: Invoice[];
   onNavigate: (nav: string) => void;
   onOpenQuick: (kind: QuickKind) => void;
   showToast: (msg: string) => void;
-  rooms?: RoomRecord[];
-  tenants?: TenantRecord[];
-  tickets?: Ticket[];
-  contracts?: ContractRecord[];
+  rooms: RoomRecord[];
+  tenants: TenantRecord[];
+  tickets: Ticket[];
+  contracts: ContractRecord[];
 }) {
-  const snapshot = getMockSnapshot();
-  const rooms = propsRooms ?? snapshot.rooms;
-  const tenants = propsTenants ?? snapshot.tenants;
-  const tickets = propsTickets ?? snapshot.tickets;
-  const contracts = propsContracts ?? snapshot.contracts;
 
   const [period, setPeriod] = useState(() =>
     new Intl.DateTimeFormat("en-CA", {

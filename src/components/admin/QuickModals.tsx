@@ -9,9 +9,9 @@ import {
   QrCode,
 } from "../common/index.ts";
 import { money } from "../../utils/formatters.ts";
-import { getMockSnapshot } from "../../services/mock/mockStore.ts";
 import type { Priority, Ticket, QuickKind } from "../../types/index.ts";
-import { technicianService } from "../../services/technicianService.ts";
+import type { TenantRecord } from "../../types/tenant.ts";
+import { useTechnicians } from "../../services/api/userService.ts";
 export type { QuickKind };
 const inputCls =
   "focus-ring h-10 w-full rounded-sm border border-slate-200 bg-white px-3 text-sm outline-none focus:border-brand-500";
@@ -70,22 +70,8 @@ function DispatchBody({
     open.find((t) => !t.assigneeStaffId)?.id ?? open[0]?.id ?? "",
   );
   const [tech, setTech] = useState("");
-  const [activeTechs, setActiveTechs] = useState<{ id: string; fullName: string }[]>([]);
-
-  useEffect(() => {
-    technicianService
-      .getTechnicians({ active: true })
-      .then((res) => {
-        const items = Array.isArray(res) ? res : res.items || [];
-        const active = items.filter((t) => t.active);
-        setActiveTechs(active);
-        setTech(active[0]?.id ?? "");
-      })
-      .catch(() => {
-        setActiveTechs([]);
-        setError("Không thể tải danh sách kỹ thuật viên.");
-      });
-  }, []);
+  const { data: technicians = [], isLoading: techLoading } = useTechnicians({ active: true });
+  const activeTechs = technicians.filter((t) => t.active);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -199,8 +185,8 @@ function DispatchBody({
   );
 }
 
-function ReceiptBody({ onClose }: { onClose: () => void }) {
-  const tenantList = getMockSnapshot().tenants;
+function ReceiptBody({ onClose, tenants }: { onClose: () => void; tenants: TenantRecord[] }) {
+  const tenantList = tenants;
   const [who, setWho] = useState(tenantList[0]?.id ?? "");
   const [kind, setKind] = useState("Tiền phòng tháng 11");
   const [amount, setAmount] = useState("1200000");
@@ -293,8 +279,8 @@ function ReceiptBody({ onClose }: { onClose: () => void }) {
   );
 }
 
-function ReportBody({ onClose }: { onClose: () => void }) {
-  const tenantList = getMockSnapshot().tenants;
+function ReportBody({ onClose, tenants }: { onClose: () => void; tenants: TenantRecord[] }) {
+  const tenantList = tenants;
   const [who, setWho] = useState(tenantList[0]?.id ?? "");
   const [type, setType] = useState("Về muộn");
   const [level, setLevel] = useState("Nhắc nhở");
@@ -433,11 +419,15 @@ export function QuickModals({
   tickets,
   onAssign,
   onClose,
+  tenants = [],
+  rooms = [],
 }: {
   kind: QuickKind;
   tickets: Ticket[];
   onAssign: (id: string, tech?: string, priority?: Priority, deadline?: string) => Promise<void>;
   onClose: () => void;
+  tenants?: TenantRecord[];
+  rooms?: RoomRecord[];
 }) {
   return (
     <Modal
