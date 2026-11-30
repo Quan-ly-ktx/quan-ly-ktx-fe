@@ -1,48 +1,176 @@
-import { useNavigate } from 'react-router-dom';
-import { ROUTES } from '../../utils/routes';
-import { Wrench, LogOut, CheckSquare } from 'lucide-react';
+import { useState } from "react";
+import { Button, Icon } from "../../components/common/index.ts";
+import type { Ticket } from "../../types/incident.ts";
+import {
+  initialNotices,
+  type Notice,
+  type Profile,
+} from "../../components/technician/technicianConstants.ts";
+import { TicketDetailPage } from "../../components/technician/TicketDetailPage.tsx";
+import { SettingsTab } from "../../components/technician/SettingsTab.tsx";
+import { TicketListPage } from "../../components/technician/TicketListPage.tsx";
+import { NoticeSheet } from "../../components/technician/NoticeSheet.tsx";
 
-export default function TechnicianPage() {
-  const navigate = useNavigate();
+export function TechnicianApp({
+  tickets,
+  onUpdate,
+  onLogout,
+  showToast,
+  staffId,
+}: {
+  tickets: Ticket[];
+  onUpdate: (id: string, patch: Partial<Ticket>) => Promise<unknown>;
+  onLogout: () => void;
+  showToast: (message: string) => void;
+  staffId?: string;
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTab] = useState<"jobs" | "settings">("jobs");
+  const [notices, setNotices] = useState<Notice[]>(initialNotices);
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  const [profile, setProfile] = useState<Profile>({
+    name: "Võ Văn Thịnh",
+    phone: "0908 112 245",
+    email: "technician@gmail.com",
+  });
+
+  const initials = profile.name
+    .split(" ")
+    .slice(-2)
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase();
+  const unread = notices.filter((n) => n.unread).length;
+  const assignedTickets = staffId ? tickets.filter((ticket) => ticket.assigneeStaffId === staffId) : [];
+  const selected = assignedTickets.find((ticket) => ticket.id === selectedId) ?? null;
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 md:p-10">
-      <div className="mx-auto max-w-4xl rounded-2xl bg-white p-8 shadow-sm border border-slate-200">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-100 pb-6">
-          <div className="flex items-center gap-3">
-            <div className="grid size-12 place-items-center rounded-xl bg-amber-50 text-amber-600">
-              <Wrench className="size-6" />
-            </div>
-            <div>
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
-                <CheckSquare className="size-3.5" />
-                Kỹ Thuật Viên (Technician)
+    <div className="min-h-[100dvh] bg-slate-100 md:py-6">
+      <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-md flex-col bg-slate-50 text-slate-900 md:min-h-[calc(100dvh-3rem)] md:overflow-hidden md:rounded-sm md:shadow-md md:ring-1 md:ring-slate-200">
+        {selected ? (
+          <TicketDetailPage
+            key={selected.id}
+            onBack={() => setSelectedId(null)}
+            onComplete={async (patch) => {
+              try {
+                await onUpdate(selected.id, { ...patch, status: "Hoàn thành" });
+                showToast(`Đã hoàn thành ${selected.id}`);
+                setSelectedId(null);
+              } catch {
+                throw new Error("Không thể hoàn thành phiếu. Vui lòng thử lại.");
+              }
+            }}
+            onStart={async () => {
+              try {
+                await onUpdate(selected.id, { status: "Đang xử lý" });
+                showToast(`Đã bắt đầu xử lý ${selected.id}`);
+              } catch {
+                showToast("Không thể bắt đầu xử lý. Vui lòng thử lại.");
+              }
+            }}
+            ticket={selected}
+          />
+        ) : tab === "settings" ? (
+          <SettingsTab
+            profile={profile}
+            initials={initials}
+            onSave={setProfile}
+            onLogout={onLogout}
+            showToast={showToast}
+          />
+        ) : (
+          <>
+            <header className="bg-slate-900 px-4 pb-12 pt-4 text-white">
+              <div className="flex items-center gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-sm bg-white/10 text-xs font-semibold ring-1 ring-white/20">
+                    {initials}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-heading text-sm font-bold">
+                      {profile.name}
+                    </span>
+                    <span className="block truncate font-mono text-[11px] text-slate-400">
+                      Kỹ thuật viên
+                    </span>
+                  </span>
+                </div>
+                <Button
+                  label="Thông báo"
+                  className="relative grid size-8 place-items-center rounded-sm hover:bg-white/10"
+                  onClick={() => setNoticeOpen(true)}
+                >
+                  <Icon name="bell" className="size-4" />
+                  {unread > 0 && (
+                    <span className="absolute right-1 top-1 grid size-4 place-items-center rounded-sm bg-danger-500 font-mono text-[10px] font-bold text-white">
+                      {unread}
+                    </span>
+                  )}
+                </Button>
               </div>
-              <h1 className="mt-1 font-heading text-2xl font-bold text-slate-900">
-                Cổng Kỹ Thuật & Vận Hành
+              <h1 className="mt-4 font-heading text-xl font-bold tracking-tight">
+                Công việc hôm nay
               </h1>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate(ROUTES.AUTH.LOGIN)}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors"
-          >
-            <LogOut className="size-4" />
-            Đăng xuất
-          </button>
-        </div>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {staffId ? "Các phiếu hiện được giao cho bạn." : "Không xác định được kỹ thuật viên."}
+              </p>
+            </header>
 
-        <div className="mt-6 rounded-xl bg-slate-50 border border-slate-100 p-5 text-sm text-slate-600">
-          <p className="font-medium text-slate-800">
-            Chào mừng bạn đến với Cổng Tiếp Nhận Nhiệm Vụ Sửa Chữa!
-          </p>
-          <p className="mt-1">
-            Đăng nhập thành công từ tài khoản demo <span className="font-mono text-amber-600 font-semibold">technician@gmail.com</span>.
-          </p>
-        </div>
+            <TicketListPage
+              tickets={assignedTickets}
+              onSelectTicket={setSelectedId}
+              onUpdateTicket={onUpdate}
+              showToast={showToast}
+            />
+          </>
+        )}
+
+        {!selected && (
+          <nav
+            className="sticky bottom-0 z-30 mt-auto grid grid-cols-2 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+            aria-label="Điều hướng chính"
+          >
+            {(
+              [
+                ["jobs", "Công việc", "tools"],
+                ["settings", "Cài đặt", "settings"],
+              ] as const
+            ).map(([key, label, icon]) => (
+              <button
+                key={key}
+                type="button"
+                aria-current={tab === key ? "page" : undefined}
+                onClick={() => setTab(key)}
+                className={`focus-ring relative flex h-16 cursor-pointer flex-col items-center justify-center gap-1 text-xs font-semibold ${
+                  tab === key ? "text-brand-600" : "text-slate-500"
+                }`}
+              >
+                <Icon name={icon} className="size-5" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </nav>
+        )}
+
+        {noticeOpen && (
+          <NoticeSheet
+            notices={notices}
+            onClose={() => setNoticeOpen(false)}
+            onReadAll={() =>
+              setNotices(notices.map((n) => ({ ...n, unread: false })))
+            }
+            onOpen={(n) => {
+              setNotices(
+                notices.map((x) =>
+                  x.id === n.id ? { ...x, unread: false } : x,
+                ),
+              );
+              setNoticeOpen(false);
+              if (n.ticketId) setSelectedId(n.ticketId);
+            }}
+          />
+        )}
       </div>
     </div>
   );
 }
-

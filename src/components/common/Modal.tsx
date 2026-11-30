@@ -1,77 +1,65 @@
-import React, { useEffect } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, type ReactNode } from "react";
+import { Button } from "./Button.tsx";
+import { Icon } from "./Icon.tsx";
 
-export interface ModalProps {
-  title: string;
-  description?: string;
-  isOpen?: boolean;
-  onClose: () => void;
-  children: React.ReactNode;
-  maxWidthClass?: string;
-}
-
-export default function Modal({
+export function Modal({
+  children,
   title,
   description,
-  isOpen = true,
   onClose,
-  children,
-  maxWidthClass = 'max-w-md',
-}: ModalProps) {
+  wide = false,
+}: {
+  children: ReactNode;
+  title: string;
+  description?: string;
+  onClose: () => void;
+  wide?: boolean;
+}) {
   useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
     };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   return (
     <div
-      role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-backdrop grid place-items-center p-4"
+      role="dialog"
     >
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"
+      <Button
+        label="Đóng hộp thoại"
+        className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm"
         onClick={onClose}
-        aria-hidden="true"
-      />
-
-      {/* Modal Dialog */}
-      <div
-        className={`relative w-full ${maxWidthClass} rounded-2xl bg-white shadow-2xl border border-slate-100 overflow-hidden transform transition-all z-10`}
       >
-        {/* Header */}
-        <div className="flex items-start justify-between border-b border-slate-100 p-5 pb-4">
+        <span className="sr-only">Đóng</span>
+      </Button>
+      <div
+        className={`relative z-modal max-h-[90vh] w-full overflow-y-auto rounded-sm border border-slate-200 bg-white shadow-lg ${
+          wide ? "max-w-4xl" : "max-w-xl"
+        }`}
+      >
+        <div className="sticky top-0 z-10 flex items-start justify-between border-b border-slate-100 bg-white px-5 py-4 md:px-6">
           <div>
-            <h3 className="font-heading text-lg font-bold text-slate-900">{title}</h3>
+            <h2 className="font-heading text-lg font-bold text-slate-950">
+              {title}
+            </h2>
             {description && (
-              <p className="mt-1 text-xs text-slate-500 font-medium">{description}</p>
+              <p className="mt-1 text-sm text-slate-500">{description}</p>
             )}
           </div>
-          <button
-            type="button"
+          <Button
+            label="Đóng"
+            className="grid size-9 shrink-0 place-items-center rounded-sm text-slate-500 hover:bg-slate-100"
             onClick={onClose}
-            aria-label="Đóng"
-            className="grid size-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
           >
-            <X className="size-4" />
-          </button>
+            <Icon name="close" />
+          </Button>
         </div>
-
-        {/* Content Body */}
         {children}
       </div>
     </div>
   );
 }
-
