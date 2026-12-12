@@ -1,6 +1,35 @@
 import axios from "axios";
 import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axios";
-import { getAccessToken, getRefreshToken, setTokens, clearTokens, isTokenExpired } from "./tokens";
+import { getAccessToken, getRefreshToken, setTokens, clearTokens, isTokenExpired } from "./tokens.ts";
+
+export function unwrapApiPayload<T>(body: unknown): T {
+  if (
+    body &&
+    typeof body === "object" &&
+    !Array.isArray(body) &&
+    "httpStatus" in body &&
+    "data" in body
+  ) {
+    return (body as { data: T }).data;
+  }
+  return body as T;
+}
+
+function getLoginUrl(): string {
+  const base =
+    typeof import.meta !== "undefined" && import.meta.env?.BASE_URL
+      ? import.meta.env.BASE_URL.replace(/\/$/, "")
+      : "";
+  return `${base}/login`;
+}
+
+function redirectToLogin(): void {
+  if (typeof window === "undefined") return;
+  const loginUrl = getLoginUrl();
+  if (window.location.pathname !== loginUrl) {
+    window.location.href = loginUrl;
+  }
+}
 
 const apiClient: AxiosInstance = axios.create({
   baseURL: "/api/v1",
@@ -39,11 +68,21 @@ apiClient.interceptors.request.use(
 );
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    response.data = unwrapApiPayload(response.data);
+    return response;
+  },
   async (error: AxiosError) => {
-    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+    const originalRequest = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
+    const requestUrl = originalRequest?.url || "";
+    const isAuthRequest =
+      requestUrl.includes("/auth/login") ||
+      requestUrl.includes("/auth/refresh-token") ||
+      requestUrl.includes("/auth/forgot-password") ||
+      requestUrl.includes("/auth/verify-forgot-password-otp") ||
+      requestUrl.includes("/auth/reset-password");
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (error.response?.status === 401 && originalRequest && !isAuthRequest && !originalRequest._retry) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
@@ -60,30 +99,27 @@ apiClient.interceptors.response.use(
 
       const refreshToken = getRefreshToken();
       if (!refreshToken) {
+        isRefreshing = false;
         clearTokens();
-        if (typeof window !== "undefined") {
-          window.location.href = "/login";
-        }
+        redirectToLogin();
         return Promise.reject(error);
       }
 
       try {
-        const response = await axios.post<{ accessToken: string; refreshToken: string }>(
+        const response = await axios.post(
           "/api/v1/auth/refresh-token",
           { refreshToken },
           { baseURL: "" }
         );
-        const { accessToken: newAccessToken, refreshToken: newRefreshToken } = response.data;
-        setTokens(newAccessToken, newRefreshToken);
-        processQueue(null, newAccessToken);
-        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        const tokens = unwrapApiPayload<{ accessToken: string; refreshToken: string }>(response.data);
+        setTokens(tokens.accessToken, tokens.refreshToken);
+        processQueue(null, tokens.accessToken);
+        originalRequest.headers.Authorization = `Bearer ${tokens.accessToken}`;
         return apiClient(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError, null);
         clearTokens();
-        if (typeof window !== "undefined") {
-          window.location.href = "/login";
-        }
+        redirectToLogin();
         return Promise.reject(refreshError);
       } finally {
         isRefreshing = false;

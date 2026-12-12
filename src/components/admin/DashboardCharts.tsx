@@ -1,11 +1,16 @@
 import { useState } from "react";
 import { env } from "../../config/env.ts";
 import { money } from "../../utils/formatters.ts";
+import { useDashboardCharts } from "../../services/api/dashboardService.ts";
 import {
   DEMO_BED_DISTRIBUTION,
   DEMO_DASHBOARD_DATA,
   DEMO_YEARS,
+  type BedDistribution,
+  type YearDashboardDemoData,
 } from "./dashboardDemoData.ts";
+
+const DONUT_CIRCUMFERENCE = 2 * Math.PI * 38;
 
 export function DashboardCharts() {
   const [selectedYear, setSelectedYear] = useState<number>(2026);
@@ -14,21 +19,76 @@ export function DashboardCharts() {
     x: number;
     y: number;
   } | null>(null);
+  const { data: apiCharts, isLoading, isError } = useDashboardCharts(selectedYear, {
+    enabled: !env.USE_MOCK,
+  });
 
-  if (!env.USE_MOCK) {
+  if (!env.USE_MOCK && isLoading) {
+    return (
+      <section className="mb-6 rounded-sm border border-slate-200 bg-white p-6 shadow-xs">
+        <h2 className="font-heading text-lg font-bold text-slate-900">
+          Biểu đồ phân tích Dashboard
+        </h2>
+        <p className="mt-2 text-sm text-slate-500">Đang tải dữ liệu biểu đồ...</p>
+      </section>
+    );
+  }
+
+  if (!env.USE_MOCK && (isError || !apiCharts)) {
     return (
       <section className="mb-6 rounded-sm border border-slate-200 bg-white p-6 shadow-xs">
         <h2 className="font-heading text-lg font-bold text-slate-900">
           Biểu đồ phân tích Dashboard
         </h2>
         <p className="mt-2 text-sm text-slate-500">
-          Dữ liệu biểu đồ phân tích chưa được tích hợp với Backend API thật.
+          Dữ liệu biểu đồ phân tích chưa sẵn sàng từ Backend API.
         </p>
       </section>
     );
   }
 
-  const yearData = DEMO_DASHBOARD_DATA[selectedYear];
+  const yearData: YearDashboardDemoData | undefined = env.USE_MOCK
+    ? DEMO_DASHBOARD_DATA[selectedYear]
+    : apiCharts
+      ? {
+          movements: apiCharts.monthlyMovements,
+          revenues: apiCharts.monthlyRevenue,
+          expenses: apiCharts.monthlyExpenses,
+        }
+      : undefined;
+
+  const bedTotal = env.USE_MOCK
+    ? 56
+    : (apiCharts?.bedStatusSnapshot.occupied ?? 0) +
+      (apiCharts?.bedStatusSnapshot.available ?? 0) +
+      (apiCharts?.bedStatusSnapshot.maintenance ?? 0);
+
+  const bedDistribution: BedDistribution[] = env.USE_MOCK
+    ? DEMO_BED_DISTRIBUTION
+    : [
+        {
+          status: "OCCUPIED",
+          label: "Đang ở (OCCUPIED)",
+          count: apiCharts?.bedStatusSnapshot.occupied ?? 0,
+          percentage: bedTotal > 0 ? Math.round(((apiCharts?.bedStatusSnapshot.occupied ?? 0) / bedTotal) * 100) : 0,
+        },
+        {
+          status: "AVAILABLE",
+          label: "Sẵn sàng (AVAILABLE)",
+          count: apiCharts?.bedStatusSnapshot.available ?? 0,
+          percentage: bedTotal > 0 ? Math.round(((apiCharts?.bedStatusSnapshot.available ?? 0) / bedTotal) * 100) : 0,
+        },
+        {
+          status: "MAINTENANCE",
+          label: "Bảo trì (MAINTENANCE)",
+          count: apiCharts?.bedStatusSnapshot.maintenance ?? 0,
+          percentage: bedTotal > 0 ? Math.round(((apiCharts?.bedStatusSnapshot.maintenance ?? 0) / bedTotal) * 100) : 0,
+        },
+      ];
+
+  const occupiedLen = bedTotal > 0 ? (bedDistribution[0].count / bedTotal) * DONUT_CIRCUMFERENCE : 0;
+  const availableLen = bedTotal > 0 ? (bedDistribution[1].count / bedTotal) * DONUT_CIRCUMFERENCE : 0;
+  const maintenanceLen = bedTotal > 0 ? (bedDistribution[2].count / bedTotal) * DONUT_CIRCUMFERENCE : 0;
 
   return (
     <section className="mb-6 space-y-6">
@@ -40,7 +100,7 @@ export function DashboardCharts() {
               Biểu đồ phân tích vận hành & tài chính
             </h2>
             <span className="rounded-sm bg-brand-50 border border-brand-200 px-2 py-0.5 text-xs font-semibold text-brand-700">
-              Dữ liệu biểu đồ minh họa (Prototype)
+              {env.USE_MOCK ? "Dữ liệu biểu đồ minh họa (Prototype)" : "Trạng thái hiện tại & dữ liệu vận hành"}
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-500">
@@ -209,12 +269,12 @@ export function DashboardCharts() {
             <div>
               <div className="flex items-center justify-between gap-2 mb-3">
                 <h3 className="font-heading text-sm font-bold text-slate-900">
-                  Phân bố giường minh họa
+                  {env.USE_MOCK ? "Phân bố giường minh họa" : "Trạng thái hiện tại"}
                 </h3>
-                <span className="font-mono text-xs text-slate-500">Tổng 56 giường</span>
+                <span className="font-mono text-xs text-slate-500">Tổng {bedTotal} giường</span>
               </div>
               <p className="text-xs text-slate-500 mb-4">
-                Tỷ lệ phân bổ trạng thái giường cơ sở mẫu (OCCUPIED, AVAILABLE, MAINTENANCE).
+                Tỷ lệ phân bổ trạng thái giường (OCCUPIED, AVAILABLE, MAINTENANCE).
               </p>
             </div>
 
@@ -226,8 +286,6 @@ export function DashboardCharts() {
                   className="size-full -rotate-90 select-none"
                   aria-label="Biểu đồ tròn phân bố trạng thái giường"
                 >
-                  {/* Total circle circum = 2 * PI * 38 ≈ 238.76 */}
-                  {/* Segment 1: OCCUPIED (75%) -> 179.07 */}
                   <circle
                     cx="50"
                     cy="50"
@@ -235,10 +293,9 @@ export function DashboardCharts() {
                     fill="transparent"
                     stroke="#007BFF"
                     strokeWidth="16"
-                    strokeDasharray="179.07 238.76"
+                    strokeDasharray={`${occupiedLen.toFixed(2)} ${DONUT_CIRCUMFERENCE.toFixed(2)}`}
                     strokeDashoffset="0"
                   />
-                  {/* Segment 2: AVAILABLE (18%) -> 42.98 */}
                   <circle
                     cx="50"
                     cy="50"
@@ -246,10 +303,9 @@ export function DashboardCharts() {
                     fill="transparent"
                     stroke="#28A745"
                     strokeWidth="16"
-                    strokeDasharray="42.98 238.76"
-                    strokeDashoffset="-179.07"
+                    strokeDasharray={`${availableLen.toFixed(2)} ${DONUT_CIRCUMFERENCE.toFixed(2)}`}
+                    strokeDashoffset={(-occupiedLen).toFixed(2)}
                   />
-                  {/* Segment 3: MAINTENANCE (7%) -> 16.71 */}
                   <circle
                     cx="50"
                     cy="50"
@@ -257,19 +313,19 @@ export function DashboardCharts() {
                     fill="transparent"
                     stroke="#FFC107"
                     strokeWidth="16"
-                    strokeDasharray="16.71 238.76"
-                    strokeDashoffset="-222.05"
+                    strokeDasharray={`${maintenanceLen.toFixed(2)} ${DONUT_CIRCUMFERENCE.toFixed(2)}`}
+                    strokeDashoffset={(-(occupiedLen + availableLen)).toFixed(2)}
                   />
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <span className="font-mono text-xl font-bold text-slate-900">75%</span>
+                  <span className="font-mono text-xl font-bold text-slate-900">{bedDistribution[0].percentage}%</span>
                   <span className="text-[10px] text-slate-500">Đang ở</span>
                 </div>
               </div>
 
               {/* Legend with exact count and percentage */}
               <div className="space-y-3 w-full sm:w-auto text-xs">
-                {DEMO_BED_DISTRIBUTION.map((item) => {
+                {bedDistribution.map((item) => {
                   const color =
                     item.status === "OCCUPIED"
                       ? "bg-brand-500 text-brand-700"

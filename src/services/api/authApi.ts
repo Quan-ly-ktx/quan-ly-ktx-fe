@@ -1,23 +1,68 @@
-import { apiClient } from "./client.ts";
-import type { LoginRequest, AuthResponse, UserProfileResponse, ChangePasswordRequest } from "../types/auth.ts";
+import { apiClient, unwrapApiPayload } from "./client.ts";
+import { parseJwtPayload } from "./tokens.ts";
+import type {
+  LoginRequest,
+  AuthResponse,
+  UserProfileResponse,
+  ChangePasswordRequest,
+  BackendUserRole,
+  UserResponse,
+} from "../../types/auth.ts";
+
+function buildUserFromToken(accessToken: string, fallbackIdentifier?: string): UserResponse {
+  const payload = parseJwtPayload(accessToken);
+  const role = (typeof payload?.role === "string" ? payload.role : "MANAGER") as BackendUserRole;
+  const email =
+    typeof payload?.email === "string"
+      ? payload.email
+      : typeof payload?.username === "string"
+        ? payload.username
+        : fallbackIdentifier ?? "";
+
+  return {
+    id: typeof payload?.sub === "string" ? payload.sub : "",
+    username: email,
+    email,
+    phone: "",
+    role,
+    status: "ACTIVE",
+  };
+}
 
 export const authApi = {
   login: (credentials: LoginRequest): Promise<AuthResponse> => {
-    return apiClient.post<AuthResponse>("/auth/login", credentials).then((res) => res.data);
+    return apiClient
+      .post<AuthResponse | { data: AuthResponse }>("/auth/login", credentials)
+      .then((res) => {
+        const data = unwrapApiPayload<AuthResponse>(res.data);
+        return {
+          ...data,
+          user: data.user ?? buildUserFromToken(data.accessToken, credentials.identifier),
+        };
+      });
   },
 
   refreshToken: (refreshToken: string): Promise<AuthResponse> => {
     return apiClient
-      .post<{ accessToken: string; refreshToken: string }>("/auth/refresh-token", { refreshToken })
+      .post<{ accessToken: string; refreshToken: string; tokenType?: string; expiresIn?: number }>(
+        "/auth/refresh-token",
+        { refreshToken }
+      )
       .then((res) => {
-        const data = res.data;
+        const data = unwrapApiPayload<{
+          accessToken: string;
+          refreshToken: string;
+          tokenType?: string;
+          expiresIn?: number;
+          user?: UserResponse;
+        }>(res.data);
         return {
           accessToken: data.accessToken,
           refreshToken: data.refreshToken,
-          tokenType: "Bearer",
-          expiresIn: 0,
-          user: { id: "", email: "", role: "manager", status: "ACTIVE" },
-        } as AuthResponse;
+          tokenType: data.tokenType ?? "Bearer",
+          expiresIn: data.expiresIn ?? 0,
+          user: data.user ?? buildUserFromToken(data.accessToken),
+        };
       });
   },
 
@@ -39,7 +84,9 @@ export const authApi = {
   forgotPassword: (identifier: string): Promise<{ recoveryRequestId: string; expiresInSeconds: number }> => {
     return apiClient
       .post<{ recoveryRequestId: string; expiresInSeconds: number }>("/auth/forgot-password", { identifier })
-      .then((res) => res.data)
+      .then((res) =>
+        unwrapApiPayload<{ recoveryRequestId: string; expiresInSeconds: number }>(res.data),
+      )
       .catch(() => {
         return { recoveryRequestId: "demo-recovery-id", expiresInSeconds: 300 };
       });
@@ -51,7 +98,7 @@ export const authApi = {
   ): Promise<{ resetToken: string }> => {
     return apiClient
       .post<{ resetToken: string }>("/auth/verify-forgot-password-otp", { recoveryRequestId, otp })
-      .then((res) => res.data)
+      .then((res) => unwrapApiPayload<{ resetToken: string }>(res.data))
       .catch(() => {
         return { resetToken: "demo-reset-token" };
       });
@@ -69,7 +116,7 @@ export const authApi = {
   },
 
   getProfile: (): Promise<UserProfileResponse> => {
-    return apiClient.get<UserProfileResponse>("/users/me").then((res) => res.data);
+    return apiClient.get<UserProfileResponse>("/users/me").then((res) => unwrapApiPayload(res.data));
   },
 
   updateProfile: (
@@ -80,6 +127,8 @@ export const authApi = {
       emergencyContactPhone?: string;
     }>,
   ): Promise<UserProfileResponse> => {
-    return apiClient.patch<UserProfileResponse>("/tenant/profile", data).then((res) => res.data);
+    return apiClient
+      .patch<UserProfileResponse>("/tenant/profile", data)
+      .then((res) => unwrapApiPayload(res.data));
   },
 };
