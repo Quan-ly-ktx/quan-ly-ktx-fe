@@ -12,22 +12,17 @@ import { money } from "../../utils/formatters.ts";
 import type { Priority, Ticket } from "../../types/index.ts";
 import { card, th, rowCls, inputCls, Badge, type Toast } from "./common.tsx";
 import { useTechnicians } from "../../services/api/userService.ts";
+import { useAdminViolations, useCreateViolation } from "../../services/api/violationService.ts";
+import {
+  toAdminViolationView,
+  toCreateViolationRequest,
+  type AdminViolationView,
+} from "../../utils/violationMapper.ts";
 import type { TechnicianResponse } from "../../types/technician.ts";
 import type { TenantRecord } from "../../types/tenant.ts";
 import { env } from "../../config/env.ts";
 
-// Local incident violation types (replace when incident API is available)
-type IncidentViolation = {
-  id: string;
-  tenantId: string;
-  tenantName: string;
-  type: string;
-  level: "Nhắc nhở" | "Cảnh cáo" | "Phạt tiền";
-  fine?: number;
-  note: string;
-  date: string;
-  createdAt: string;
-};
+type IncidentViolation = AdminViolationView;
 
 const violationTypes = ["Về muộn", "Gây ồn", "Vệ sinh", "Khách ngoài", "Hút thuốc / cháy nổ", "Khác"];
 
@@ -63,10 +58,12 @@ export function IncidentsPage({
   onAssign,
   showToast,
   tenants,
+  managerStaffId = "mgr-1",
 }: Toast & {
   tickets: Ticket[];
   onAssign: (id: string, tech?: string, priority?: Priority, deadline?: string) => Promise<void>;
   tenants: TenantRecord[];
+  managerStaffId?: string;
 }) {
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [dispatchTech, setDispatchTech] = useState("");
@@ -77,7 +74,12 @@ export function IncidentsPage({
   const [previewPhoto, setPreviewPhoto] = useState<{ url: string; title: string } | null>(null);
   const [viol, setViol] = useState<IncidentViolation | null>(null);
   const [tab, setTab] = useState<"repair" | "discipline">("repair");
-  const [violations, setViolations] = useState<IncidentViolation[]>(() => env.USE_MOCK ? getViolations() : []);
+  const { data: adminViolationsData } = useAdminViolations(undefined, { enabled: !env.USE_MOCK });
+  const createViolationMutation = useCreateViolation();
+  const [mockViolations, setMockViolations] = useState<IncidentViolation[]>(() => env.USE_MOCK ? getViolations() : []);
+  const violations: IncidentViolation[] = env.USE_MOCK
+    ? mockViolations
+    : (adminViolationsData?.content ?? adminViolationsData?.items ?? []).map(toAdminViolationView);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
     tenantId: "",
@@ -97,7 +99,7 @@ export function IncidentsPage({
           ? "warning"
           : "slate";
 
-  const submit = () => {
+  const submit = async () => {
     const tenant = tenants.find((item) => item.id === form.tenantId && item.status !== "Đã trả phòng");
     if (!tenant || !form.date) {
       showToast("Vui lòng chọn người thuê đang cư trú và ngày xảy ra");
@@ -113,9 +115,22 @@ export function IncidentsPage({
       return;
     }
     try {
-      if (!env.USE_MOCK) throw new Error("API vi phạm chưa được tích hợp.");
-      recordViolation(tenant, { type: form.type, note: form.note, date: formatDateInputToDisplay(form.date), level: form.level, fine: isFine ? Number(form.fine) : undefined });
-      setViolations(getViolations());
+      if (env.USE_MOCK) {
+        recordViolation(tenant, { type: form.type, note: form.note, date: formatDateInputToDisplay(form.date), level: form.level as IncidentViolation["level"], fine: isFine ? Number(form.fine) : undefined });
+        setMockViolations(getViolations());
+      } else {
+        await createViolationMutation.mutateAsync(
+          toCreateViolationRequest({
+            tenantId: tenant.id,
+            issuedByStaffId: managerStaffId,
+            occurredOn: form.date,
+            type: form.type,
+            level: form.level,
+            fine: isFine ? Number(form.fine) : undefined,
+            note: form.note,
+          }),
+        );
+      }
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Không thể ghi nhận vi phạm.");
       return;

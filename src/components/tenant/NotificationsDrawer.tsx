@@ -6,12 +6,14 @@ export function NotificationsDrawer({
   onClose,
   notifications,
   onMarkAllRead,
+  onMarkRead,
 }: {
   open: boolean;
   onClose: () => void;
   notifications: TenantNotification[];
   violations?: PersonalViolation[];
   onMarkAllRead: () => void;
+  onMarkRead?: (id: string) => void;
 }) {
   const unreadNotices = notifications.filter((n) => !n.read).length;
 
@@ -47,8 +49,11 @@ export function NotificationsDrawer({
           {notifications.map((n) => (
             <li
               key={n.id}
+              onClick={() => {
+                if (!n.read && onMarkRead) onMarkRead(n.id);
+              }}
               className={`p-4 transition-colors ${
-                !n.read ? "bg-brand-50/40" : "hover:bg-slate-50"
+                !n.read ? "bg-brand-50/40 cursor-pointer hover:bg-brand-50/70" : "hover:bg-slate-50"
               }`}
             >
               <div className="flex items-start gap-3">
