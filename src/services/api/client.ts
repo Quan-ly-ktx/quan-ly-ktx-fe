@@ -31,8 +31,20 @@ function redirectToLogin(): void {
   }
 }
 
+export function getApiBaseUrl(): string {
+  const env = typeof import.meta !== "undefined" ? import.meta.env : undefined;
+  const rawPrefix =
+    env?.VITE_API_URL !== undefined && env.VITE_API_URL !== ""
+      ? env.VITE_API_URL
+      : env?.BASE_URL && env.BASE_URL !== "/"
+        ? env.BASE_URL
+        : "";
+  const prefix = rawPrefix.replace(/\/$/, "");
+  return `${prefix}/api/v1`;
+}
+
 const apiClient: AxiosInstance = axios.create({
-  baseURL: "/api/v1",
+  baseURL: getApiBaseUrl(),
   timeout: 10000,
   headers: {
     "Content-Type": "application/json",
@@ -107,7 +119,7 @@ apiClient.interceptors.response.use(
 
       try {
         const response = await axios.post(
-          "/api/v1/auth/refresh-token",
+          `${getApiBaseUrl()}/auth/refresh-token`,
           { refreshToken },
           { baseURL: "" }
         );

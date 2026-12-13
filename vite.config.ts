@@ -17,6 +17,11 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      '/dorm/api': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/dorm/, ''),
+      },
       '/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,
@@ -27,5 +32,10 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: './src/test/setup.ts',
+    include: [
+      'src/test/*Api.test.ts',
+      'src/test/authFlow.test.ts',
+      'src/test/uiIntegration.test.tsx',
+    ],
   },
 })

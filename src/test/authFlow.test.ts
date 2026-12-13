@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { unwrapApiPayload } from "../services/api/client.ts";
+import { unwrapApiPayload, getApiBaseUrl } from "../services/api/client.ts";
+import { env } from "../config/env.ts";
 import {
   parseJwtPayload,
   isTokenExpired,
@@ -154,5 +155,13 @@ describe("Auth Flow — Tokens, Envelope Unwrapping & authApi", () => {
     expect(res.accessToken).toBe(newToken);
     expect(res.refreshToken).toBe("new-refresh");
     expect(res.user.role).toBe("TECHNICIAN");
+  });
+
+  it("getApiBaseUrl respects BASE_URL/VITE_API_URL and env.USE_MOCK defaults to false", () => {
+    expect(getApiBaseUrl()).toBe("/api/v1");
+    vi.stubEnv("VITE_API_URL", "/dorm");
+    expect(getApiBaseUrl()).toBe("/dorm/api/v1");
+    vi.unstubAllEnvs();
+    expect(env.USE_MOCK).toBe(false);
   });
 });
