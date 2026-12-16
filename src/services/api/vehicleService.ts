@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { vehicleApi } from "./vehicleApi.ts";
-import type { TenantVehicle, VehicleChangeRequest } from "../types/tenant.ts";
+import type { TenantVehicle, VehicleChangeRequest } from "../../types/tenant.ts";
 
 type VehicleStatus = "PENDING" | "ACTIVE" | "REJECTED" | "REVOKED" | "CANCELLED" | "REPLACED";
 
@@ -79,66 +79,56 @@ export function useAdminVehicle(id: string) {
 export function useCreateAdminVehicle() {
   const queryClient = useQueryClient();
 
-  return useMutation<TenantVehicle, Error, { tenantId: string; vehicleType: string; brand: string; color: string }>(
-    (data) => vehicleApi.createAdminVehicle(data.tenantId, data.vehicleType, data.brand, data.color),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["admin-vehicles"] });
-      },
+  return useMutation<TenantVehicle, Error, { tenantId: string; vehicleType: string; brand: string; color: string }>({
+    mutationFn: (data) => vehicleApi.createAdminVehicle(data.tenantId, data.vehicleType, data.brand, data.color),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-vehicles"] });
     },
-  );
+  });
 }
 
 export function useIssueVehicleCard() {
   const queryClient = useQueryClient();
 
-  return useMutation<TenantVehicle, Error, { id: string; cardCode: string }>(
-    ({ id, cardCode }) => vehicleApi.issueVehicleCard(id, cardCode),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["admin-vehicles"] });
-      },
+  return useMutation<TenantVehicle, Error, { id: string; cardCode: string }>({
+    mutationFn: ({ id, cardCode }) => vehicleApi.issueVehicleCard(id, cardCode),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-vehicles"] });
     },
-  );
+  });
 }
 
 export function useRejectVehicle() {
   const queryClient = useQueryClient();
 
-  return useMutation<TenantVehicle, Error, { id: string; reason: string }>(
-    ({ id, reason }) => vehicleApi.rejectVehicle(id, reason),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["admin-vehicles"] });
-      },
+  return useMutation<TenantVehicle, Error, { id: string; reason: string }>({
+    mutationFn: ({ id, reason }) => vehicleApi.rejectVehicle(id, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-vehicles"] });
     },
-  );
+  });
 }
 
 export function useRevokeVehicleCard() {
   const queryClient = useQueryClient();
 
-  return useMutation<TenantVehicle, Error, string>(
-    (id) => vehicleApi.revokeVehicleCard(id),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["admin-vehicles"] });
-      },
+  return useMutation<TenantVehicle, Error, string>({
+    mutationFn: (id) => vehicleApi.revokeVehicleCard(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-vehicles"] });
     },
-  );
+  });
 }
 
 export function useDeleteVehicle() {
   const queryClient = useQueryClient();
 
-  return useMutation<void, Error, string>(
-    (id) => vehicleApi.deleteVehicle(id),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["admin-vehicles"] });
-      },
+  return useMutation<void, Error, string>({
+    mutationFn: (id) => vehicleApi.deleteVehicle(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-vehicles"] });
     },
-  );
+  });
 }
 
 // Admin vehicle change request hooks
@@ -160,27 +150,24 @@ export function useAdminVehicleChangeRequest(id: string) {
 export function useApproveVehicleChangeRequest() {
   const queryClient = useQueryClient();
 
-  return useMutation<VehicleChangeRequest, Error, string>(
-    (id) => vehicleApi.approveVehicleChangeRequest(id),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["admin-vehicle-change-requests"] });
-        queryClient.invalidateQueries({ queryKey: ["vehicle-change-requests"] });
-      },
+  return useMutation<VehicleChangeRequest, Error, string>({
+    mutationFn: (id) => vehicleApi.approveVehicleChangeRequest(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-vehicle-change-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-vehicles"] });
+      queryClient.invalidateQueries({ queryKey: ["vehicle-change-requests"] });
     },
-  );
+  });
 }
 
 export function useRejectVehicleChangeRequest() {
   const queryClient = useQueryClient();
 
-  return useMutation<VehicleChangeRequest, Error, { id: string; reason: string }>(
-    ({ id, reason }) => vehicleApi.rejectVehicleChangeRequest(id, reason),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["admin-vehicle-change-requests"] });
-        queryClient.invalidateQueries({ queryKey: ["vehicle-change-requests"] });
-      },
+  return useMutation<VehicleChangeRequest, Error, { id: string; reason: string }>({
+    mutationFn: ({ id, reason }) => vehicleApi.rejectVehicleChangeRequest(id, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-vehicle-change-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["vehicle-change-requests"] });
     },
-  );
+  });
 }
