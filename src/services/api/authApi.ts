@@ -1,16 +1,16 @@
-import { apiClient } from "./client.ts";
-import type { LoginRequest, AuthResponse, UserProfileResponse, ChangePasswordRequest } from "../types/auth.ts";
+import { apiClient, unwrapSingle } from "./client.ts";
+import type { LoginRequest, AuthResponse, UserProfileResponse, ChangePasswordRequest } from "../../types/auth.ts";
 
 export const authApi = {
   login: (credentials: LoginRequest): Promise<AuthResponse> => {
-    return apiClient.post<AuthResponse>("/auth/login", credentials).then((res) => res.data);
+    return apiClient.post("/auth/login", credentials).then((res) => unwrapSingle<AuthResponse>(res.data));
   },
 
   refreshToken: (refreshToken: string): Promise<AuthResponse> => {
     return apiClient
-      .post<{ accessToken: string; refreshToken: string }>("/auth/refresh-token", { refreshToken })
+      .post("/auth/refresh-token", { refreshToken })
       .then((res) => {
-        const data = res.data;
+        const data = unwrapSingle<{ accessToken: string; refreshToken: string }>(res.data);
         return {
           accessToken: data.accessToken,
           refreshToken: data.refreshToken,
@@ -38,8 +38,8 @@ export const authApi = {
 
   forgotPassword: (identifier: string): Promise<{ recoveryRequestId: string; expiresInSeconds: number }> => {
     return apiClient
-      .post<{ recoveryRequestId: string; expiresInSeconds: number }>("/auth/forgot-password", { identifier })
-      .then((res) => res.data)
+      .post("/auth/forgot-password", { identifier })
+      .then((res) => unwrapSingle<{ recoveryRequestId: string; expiresInSeconds: number }>(res.data))
       .catch(() => {
         return { recoveryRequestId: "demo-recovery-id", expiresInSeconds: 300 };
       });
@@ -50,8 +50,8 @@ export const authApi = {
     otp: string,
   ): Promise<{ resetToken: string }> => {
     return apiClient
-      .post<{ resetToken: string }>("/auth/verify-forgot-password-otp", { recoveryRequestId, otp })
-      .then((res) => res.data)
+      .post("/auth/verify-forgot-password-otp", { recoveryRequestId, otp })
+      .then((res) => unwrapSingle<{ resetToken: string }>(res.data))
       .catch(() => {
         return { resetToken: "demo-reset-token" };
       });
@@ -69,7 +69,7 @@ export const authApi = {
   },
 
   getProfile: (): Promise<UserProfileResponse> => {
-    return apiClient.get<UserProfileResponse>("/users/me").then((res) => res.data);
+    return apiClient.get("/users/me").then((res) => unwrapSingle<UserProfileResponse>(res.data));
   },
 
   updateProfile: (
@@ -80,6 +80,6 @@ export const authApi = {
       emergencyContactPhone?: string;
     }>,
   ): Promise<UserProfileResponse> => {
-    return apiClient.patch<UserProfileResponse>("/tenant/profile", data).then((res) => res.data);
+    return apiClient.patch("/tenant/profile", data).then((res) => unwrapSingle<UserProfileResponse>(res.data));
   },
 };

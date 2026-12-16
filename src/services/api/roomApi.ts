@@ -1,6 +1,6 @@
-import { apiClient } from "./client.ts";
-import type { RoomRecord, BedRecord, BedStatus, RoomType, RoomGender } from "../types/room.ts";
-import type { TenantRecord, ContractRecord } from "../types/tenant.ts";
+import { apiClient, unwrapList, unwrapSingle } from "./client.ts";
+import type { RoomRecord, BedStatus, RoomType, RoomGender } from "../../types/room.ts";
+import type { TenantRecord, ContractRecord } from "../../types/tenant.ts";
 
 type RoomSummaryResponse = {
   id: string;
@@ -50,31 +50,79 @@ type OnboardingResponse = {
   account: { username: string; email: string; phone: string; initialPassword: string };
 };
 
-type RoomDetailResponse = RoomSummaryResponse & {
-  beds: BedResponse[];
-};
+function mapRoomType(val: unknown, totalBeds?: number): RoomType {
+  const s = String(val ?? "").toUpperCase();
+  if (s === "FOUR_BED" || s === "4 GIƯỜNG" || totalBeds === 4) return "4 giường";
+  if (s === "EIGHT_BED" || s === "8 GIƯỜNG" || totalBeds === 8) return "8 giường";
+  return "6 giường";
+}
+
+function mapRoomGender(val: unknown): RoomGender {
+  const s = String(val ?? "").toUpperCase();
+  if (s === "FEMALE" || s === "NỮ" || s === "NU") return "Nữ";
+  return "Nam";
+}
+
+function mapRoomRecord(raw: Record<string, unknown>): RoomRecord {
+  const total = Number(raw.total ?? raw.totalBeds ?? 6);
+  const beds = Array.isArray(raw.beds) ? (raw.beds as Record<string, unknown>[]) : [];
+  const bedOverrides: RoomRecord["bedOverrides"] =
+    (raw.bedOverrides as RoomRecord["bedOverrides"]) ??
+    (beds.length > 0
+      ? Object.fromEntries(
+          beds.map((b) => [
+            String(b.bedCode ?? ""),
+            {
+              id: String(b.id ?? ""),
+              roomId: String(b.roomId ?? raw.id ?? ""),
+              status: (String(b.status ?? "AVAILABLE").toUpperCase() as BedStatus),
+            },
+          ]),
+        )
+      : undefined);
+
+  return {
+    id: String(raw.id ?? ""),
+    code: String(raw.code ?? raw.roomNumber ?? ""),
+    floor: Number(raw.floor ?? 1),
+    type: mapRoomType(raw.type ?? raw.roomType, total),
+    gender: mapRoomGender(raw.gender ?? raw.genderPolicy),
+    total,
+    basePrice: Number(raw.basePrice ?? 0),
+    amenities: Array.isArray(raw.amenities)
+      ? (raw.amenities as { name?: string; amenityName?: string; quantity?: number }[]).map((a) => ({
+          name: String(a.name ?? a.amenityName ?? ""),
+          quantity: Number(a.quantity ?? 1),
+        }))
+      : [],
+    bedOverrides,
+    deletedAt: raw.deletedAt != null ? String(raw.deletedAt) : null,
+  };
+}
 
 export const roomApi = {
-  getRoomMatrix: (params?: { floor?: number; genderPolicy?: RoomGender; search?: string }): Promise<RoomDetailResponse[]> => {
+  getRoomMatrix: (params?: { floor?: number; genderPolicy?: RoomGender; search?: string }): Promise<RoomRecord[]> => {
     return apiClient
-      .get<RoomDetailResponse[]>("/admin/rooms/matrix", { params })
-      .then((res) => res.data);
+      .get("/admin/rooms/matrix", { params })
+      .then((res) => unwrapList<Record<string, unknown>>(res.data).map(mapRoomRecord));
   },
 
   getRooms: (params?: { floor?: number; gender?: RoomGender; search?: string }): Promise<RoomSummaryResponse[]> => {
     return apiClient
-      .get<RoomSummaryResponse[]>("/admin/rooms", { params })
-      .then((res) => res.data);
+      .get("/admin/rooms", { params })
+      .then((res) => unwrapList<RoomSummaryResponse>(res.data));
   },
 
   getArchivedRooms: (params?: { floor?: number; gender?: RoomGender; search?: string }): Promise<RoomSummaryResponse[]> => {
     return apiClient
-      .get<RoomSummaryResponse[]>("/admin/rooms/archived", { params })
-      .then((res) => res.data);
+      .get("/admin/rooms/archived", { params })
+      .then((res) => unwrapList<RoomSummaryResponse>(res.data));
   },
 
-  getRoom: (id: string): Promise<RoomDetailResponse> => {
-    return apiClient.get<RoomDetailResponse>(`/admin/rooms/${id}`).then((res) => res.data);
+  getRoom: (id: string): Promise<RoomRecord> => {
+    return apiClient
+      .get(`/admin/rooms/${id}`)
+      .then((res) => mapRoomRecord(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   createRoom: (data: {
@@ -84,8 +132,10 @@ export const roomApi = {
     genderPolicy: RoomGender;
     basePrice: number;
     amenities?: AmenityItem[];
-  }): Promise<RoomDetailResponse> => {
-    return apiClient.post<RoomDetailResponse>("/admin/rooms", data).then((res) => res.data);
+  }): Promise<RoomRecord> => {
+    return apiClient
+      .post("/admin/rooms", data)
+      .then((res) => mapRoomRecord(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   updateRoom: (id: string, data: Partial<{
@@ -93,16 +143,20 @@ export const roomApi = {
     genderPolicy: RoomGender;
     basePrice: number;
     amenities: AmenityItem[];
-  }>): Promise<RoomDetailResponse> => {
-    return apiClient.put<RoomDetailResponse>(`/admin/rooms/${id}`, data).then((res) => res.data);
+  }>): Promise<RoomRecord> => {
+    return apiClient
+      .put(`/admin/rooms/${id}`, data)
+      .then((res) => mapRoomRecord(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   archiveRoom: (id: string): Promise<void> => {
     return apiClient.delete(`/admin/rooms/${id}`).then(() => {});
   },
 
-  restoreRoom: (id: string): Promise<RoomDetailResponse> => {
-    return apiClient.post<RoomDetailResponse>(`/admin/rooms/${id}/restore`).then((res) => res.data);
+  restoreRoom: (id: string): Promise<RoomRecord> => {
+    return apiClient
+      .post(`/admin/rooms/${id}/restore`)
+      .then((res) => mapRoomRecord(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   hardDeleteRoom: (id: string, type: "permanent" | "incorrect"): Promise<void> => {
@@ -111,15 +165,19 @@ export const roomApi = {
 
   updateBedStatus: (id: string, status: BedStatus): Promise<BedResponse> => {
     return apiClient
-      .patch<BedResponse>(`/admin/beds/${id}/status`, { status })
-      .then((res) => res.data);
+      .patch(`/admin/beds/${id}/status`, { status })
+      .then((res) => unwrapSingle<BedResponse>(res.data));
   },
 
   getAmenities: (): Promise<AmenityResponse[]> => {
-    return apiClient.get<AmenityResponse[]>("/admin/amenities").then((res) => res.data);
+    return apiClient
+      .get("/admin/amenities")
+      .then((res) => unwrapList<AmenityResponse>(res.data));
   },
 
   onboard: (data: OnboardingRequest): Promise<OnboardingResponse> => {
-    return apiClient.post<OnboardingResponse>("/admin/onboarding", data).then((res) => res.data);
+    return apiClient
+      .post("/admin/onboarding", data)
+      .then((res) => unwrapSingle<OnboardingResponse>(res.data));
   },
 };

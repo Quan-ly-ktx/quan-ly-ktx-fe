@@ -68,12 +68,13 @@ apiClient.interceptors.response.use(
       }
 
       try {
-        const response = await axios.post<{ accessToken: string; refreshToken: string }>(
+        const response = await axios.post(
           "/api/v1/auth/refresh-token",
           { refreshToken },
           { baseURL: "" }
         );
-        const { accessToken: newAccessToken, refreshToken: newRefreshToken } = response.data;
+        const { accessToken: newAccessToken, refreshToken: newRefreshToken } =
+          unwrapSingle<{ accessToken: string; refreshToken: string }>(response.data);
         setTokens(newAccessToken, newRefreshToken);
         processQueue(null, newAccessToken);
         originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
@@ -93,5 +94,31 @@ apiClient.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+export function unwrapSingle<T>(payload: unknown): T {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "data" in payload &&
+    (payload as { data?: unknown }).data !== undefined
+  ) {
+    return (payload as { data: T }).data;
+  }
+  return payload as T;
+}
+
+export function unwrapList<T>(payload: unknown): T[] {
+  const inner = unwrapSingle<unknown>(payload);
+  if (Array.isArray(inner)) return inner as T[];
+  if (inner && typeof inner === "object") {
+    if ("items" in inner && Array.isArray((inner as { items?: unknown }).items)) {
+      return (inner as { items: T[] }).items;
+    }
+    if ("content" in inner && Array.isArray((inner as { content?: unknown }).content)) {
+      return (inner as { content: T[] }).content;
+    }
+  }
+  return [];
+}
 
 export { apiClient };
