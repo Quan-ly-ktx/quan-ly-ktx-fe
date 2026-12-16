@@ -110,12 +110,32 @@ export function TenantsPage({
 
   const createTenant = async () => {
     if (!chosenSlot?.bedId) return showToast("Vui lòng chọn vị trí thuê còn trống");
+    if (!/^[0-9]{12}$/.test(form.cccd.trim())) {
+      return showToast("Số CCCD phải gồm đúng 12 chữ số");
+    }
+    const cleanPhone = form.phone.replace(/\s/g, "");
+    if (!/^0[0-9]{9}$/.test(cleanPhone)) {
+      return showToast("Số điện thoại phải gồm 10 chữ số và bắt đầu bằng số 0");
+    }
+    if (!form.start || !form.end) {
+      return showToast("Vui lòng chọn ngày bắt đầu và ngày kết thúc hợp đồng");
+    }
+    if (!form.start.endsWith("-01")) {
+      return showToast("Ngày bắt đầu hợp đồng phải là ngày 01 đầu tháng");
+    }
     try {
+      const submitted = {
+        name: form.name,
+        cccd: form.cccd,
+        email: form.email,
+        phone: form.phone.replace(/\s/g, ""),
+        roomBed: `${chosenSlot.room} · ${chosenSlot.bed}`,
+      };
       const result = await onboard.mutateAsync({
         fullName: form.name,
         gender: form.gender,
         idCardNumber: form.cccd,
-        phone: form.phone.replace(/\s/g, ""),
+        phone: submitted.phone,
         email: form.email,
         permanentAddress: form.address,
         bedId: chosenSlot.bedId,
@@ -125,11 +145,20 @@ export function TenantsPage({
       });
       setForm(emptyTenantForm);
       setAddOpen(false);
-      if (result.account?.initialPassword) setCreatedAccountModal({
-        name: result.tenant.name, cccd: result.tenant.cccd, email: result.tenant.email,
-        phone: result.tenant.phone, roomBed: `${result.tenant.room} · ${result.tenant.bed}`,
-        initialPassword: result.account.initialPassword,
-      });
+      if (result.account?.initialPassword) {
+        const rawTenant = result.tenant as unknown as Record<string, unknown> | undefined;
+        setCreatedAccountModal({
+          name: String(rawTenant?.name ?? rawTenant?.fullName ?? submitted.name),
+          cccd: String(rawTenant?.cccd ?? rawTenant?.idCardNumber ?? submitted.cccd),
+          email: String(rawTenant?.email ?? result.account.email ?? submitted.email),
+          phone: String(rawTenant?.phone ?? result.account.phone ?? submitted.phone),
+          roomBed:
+            rawTenant?.room && rawTenant?.bed
+              ? `${rawTenant.room} · ${rawTenant.bed}`
+              : submitted.roomBed,
+          initialPassword: result.account.initialPassword,
+        });
+      }
       showToast("Đã tiếp nhận và phát hành hóa đơn tháng đầu.");
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Không thể tiếp nhận người thuê.");
