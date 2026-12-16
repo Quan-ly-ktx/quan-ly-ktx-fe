@@ -138,6 +138,30 @@ apiClient.interceptors.response.use(
       }
     }
 
+    const serverData = error.response?.data as
+      | { message?: unknown; errors?: Record<string, string | string[]> }
+      | undefined;
+    if (serverData) {
+      let fieldErr: string | undefined;
+      if (serverData.errors && typeof serverData.errors === "object") {
+        for (const val of Object.values(serverData.errors)) {
+          if (typeof val === "string" && val.trim()) {
+            fieldErr = val;
+            break;
+          }
+          if (Array.isArray(val) && typeof val[0] === "string" && val[0].trim()) {
+            fieldErr = val[0];
+            break;
+          }
+        }
+      }
+      if (fieldErr) {
+        error.message = fieldErr;
+      } else if (typeof serverData.message === "string" && serverData.message.trim()) {
+        error.message = serverData.message;
+      }
+    }
+
     return Promise.reject(error);
   }
 );
