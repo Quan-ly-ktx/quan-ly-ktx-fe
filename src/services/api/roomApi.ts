@@ -26,7 +26,7 @@ type BedResponse = {
   status: BedStatus;
 };
 
-type AmenityItem = { name: string; quantity: number };
+type AmenityPayload = { amenityId: string; quantity: number };
 type AmenityResponse = { id: string; code: string; name: string };
 type OnboardingRequest = {
   fullName: string;
@@ -52,15 +52,28 @@ type OnboardingResponse = {
 
 function mapRoomType(val: unknown, totalBeds?: number): RoomType {
   const s = String(val ?? "").toUpperCase();
-  if (s === "FOUR_BED" || s === "4 GIƯỜNG" || totalBeds === 4) return "4 giường";
-  if (s === "EIGHT_BED" || s === "8 GIƯỜNG" || totalBeds === 8) return "8 giường";
+  if (s === "FOUR_BEDS" || s === "FOUR_BED" || s === "4 GIƯỜNG" || totalBeds === 4) return "4 giường";
+  if (s === "EIGHT_BEDS" || s === "EIGHT_BED" || s === "8 GIƯỜNG" || totalBeds === 8) return "8 giường";
   return "6 giường";
+}
+
+function toApiRoomType(val: RoomType | string): "FOUR_BEDS" | "SIX_BEDS" | "EIGHT_BEDS" {
+  const s = String(val).toUpperCase();
+  if (s === "FOUR_BEDS" || s === "FOUR_BED" || s === "4 GIƯỜNG") return "FOUR_BEDS";
+  if (s === "EIGHT_BEDS" || s === "EIGHT_BED" || s === "8 GIƯỜNG") return "EIGHT_BEDS";
+  return "SIX_BEDS";
 }
 
 function mapRoomGender(val: unknown): RoomGender {
   const s = String(val ?? "").toUpperCase();
   if (s === "FEMALE" || s === "NỮ" || s === "NU") return "Nữ";
   return "Nam";
+}
+
+function toApiGenderPolicy(val: RoomGender | string): "MALE" | "FEMALE" {
+  const s = String(val).toUpperCase();
+  if (s === "FEMALE" || s === "NỮ" || s === "NU") return "FEMALE";
+  return "MALE";
 }
 
 function mapRoomRecord(raw: Record<string, unknown>): RoomRecord {
@@ -102,20 +115,38 @@ function mapRoomRecord(raw: Record<string, unknown>): RoomRecord {
 
 export const roomApi = {
   getRoomMatrix: (params?: { floor?: number; genderPolicy?: RoomGender; search?: string }): Promise<RoomRecord[]> => {
+    const query = params
+      ? {
+          ...params,
+          genderPolicy: params.genderPolicy ? toApiGenderPolicy(params.genderPolicy) : undefined,
+        }
+      : undefined;
     return apiClient
-      .get("/admin/rooms/matrix", { params })
+      .get("/admin/rooms/matrix", { params: query })
       .then((res) => unwrapList<Record<string, unknown>>(res.data).map(mapRoomRecord));
   },
 
   getRooms: (params?: { floor?: number; gender?: RoomGender; search?: string }): Promise<RoomSummaryResponse[]> => {
+    const query = params
+      ? {
+          ...params,
+          gender: params.gender ? toApiGenderPolicy(params.gender) : undefined,
+        }
+      : undefined;
     return apiClient
-      .get("/admin/rooms", { params })
+      .get("/admin/rooms", { params: query })
       .then((res) => unwrapList<RoomSummaryResponse>(res.data));
   },
 
   getArchivedRooms: (params?: { floor?: number; gender?: RoomGender; search?: string }): Promise<RoomRecord[]> => {
+    const query = params
+      ? {
+          ...params,
+          gender: params.gender ? toApiGenderPolicy(params.gender) : undefined,
+        }
+      : undefined;
     return apiClient
-      .get("/admin/rooms/archived", { params })
+      .get("/admin/rooms/archived", { params: query })
       .then((res) => unwrapList<Record<string, unknown>>(res.data).map(mapRoomRecord));
   },
 
@@ -131,10 +162,14 @@ export const roomApi = {
     roomType: RoomType;
     genderPolicy: RoomGender;
     basePrice: number;
-    amenities?: AmenityItem[];
+    amenities?: AmenityPayload[];
   }): Promise<RoomRecord> => {
     return apiClient
-      .post("/admin/rooms", data)
+      .post("/admin/rooms", {
+        ...data,
+        roomType: toApiRoomType(data.roomType),
+        genderPolicy: toApiGenderPolicy(data.genderPolicy),
+      })
       .then((res) => mapRoomRecord(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
@@ -142,10 +177,13 @@ export const roomApi = {
     roomNumber: string;
     genderPolicy: RoomGender;
     basePrice: number;
-    amenities: AmenityItem[];
+    amenities: AmenityPayload[];
   }>): Promise<RoomRecord> => {
     return apiClient
-      .put(`/admin/rooms/${id}`, data)
+      .put(`/admin/rooms/${id}`, {
+        ...data,
+        genderPolicy: data.genderPolicy ? toApiGenderPolicy(data.genderPolicy) : undefined,
+      })
       .then((res) => mapRoomRecord(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
@@ -177,7 +215,10 @@ export const roomApi = {
 
   onboard: (data: OnboardingRequest): Promise<OnboardingResponse> => {
     return apiClient
-      .post("/admin/onboarding", data)
+      .post("/admin/onboarding", {
+        ...data,
+        gender: toApiGenderPolicy(data.gender),
+      })
       .then((res) => unwrapSingle<OnboardingResponse>(res.data));
   },
 };

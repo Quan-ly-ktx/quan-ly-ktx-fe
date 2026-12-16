@@ -15,6 +15,7 @@ export function AdminShell({
   tickets,
   tenants,
   rooms,
+  userName,
   children,
 }: {
   activeNav: string;
@@ -25,6 +26,7 @@ export function AdminShell({
   tickets?: Ticket[];
   tenants?: TenantRecord[];
   rooms?: RoomRecord[];
+  userName?: string;
   children: ReactNode;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -49,6 +51,7 @@ export function AdminShell({
         compact={sidebarCompact}
         onToggleCompact={() => setSidebarCompact(!sidebarCompact)}
         badges={sidebarBadges}
+        userName={userName}
       />
 
       <div
