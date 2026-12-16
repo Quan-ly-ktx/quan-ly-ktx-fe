@@ -27,7 +27,7 @@ type BedResponse = {
   status: BedStatus;
 };
 
-type AmenityItem = { name: string; quantity: number };
+type AmenityPayload = { amenityId: string; quantity: number };
 type OnboardingRequest = {
   fullName: string;
   gender: RoomGender;
@@ -95,7 +95,7 @@ export function useCreateRoom() {
     roomType: RoomType;
     genderPolicy: RoomGender;
     basePrice: number;
-    amenities?: AmenityItem[];
+    amenities?: AmenityPayload[];
   }>({
     mutationFn: (data) => roomApi.createRoom(data),
     onSuccess: () => {
@@ -113,7 +113,7 @@ export function useUpdateRoom(id: string) {
     roomNumber: string;
     genderPolicy: RoomGender;
     basePrice: number;
-    amenities: AmenityItem[];
+    amenities: AmenityPayload[];
   }>>({
     mutationFn: (data) => roomApi.updateRoom(id, data),
     onSuccess: () => {

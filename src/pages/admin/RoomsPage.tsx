@@ -127,13 +127,22 @@ export function RoomsPage({
   };
 
   const handleSaveRoom = async (savedRoom: RoomRecord, isEdit: boolean): Promise<boolean> => {
+    const amenityPayload = (savedRoom.amenities ?? [])
+      .map((item) => {
+        const matched = amenities.find(
+          (catalog) => catalog.name.trim().toLowerCase() === item.name.trim().toLowerCase(),
+        );
+        return matched ? { amenityId: matched.id, quantity: item.quantity } : null;
+      })
+      .filter((x): x is { amenityId: string; quantity: number } => x !== null);
+
     try {
       if (isEdit) {
         await updateRoomMutation.mutateAsync({
           roomNumber: savedRoom.code,
           genderPolicy: savedRoom.gender,
           basePrice: savedRoom.basePrice,
-          amenities: savedRoom.amenities?.map(a => ({ name: a.name, quantity: a.quantity })) || [],
+          amenities: amenityPayload,
         });
         showToast(`Đã cập nhật cấu hình phòng ${savedRoom.code}`);
       } else {
@@ -143,7 +152,7 @@ export function RoomsPage({
           roomType: savedRoom.type,
           genderPolicy: savedRoom.gender,
           basePrice: savedRoom.basePrice,
-          amenities: savedRoom.amenities?.map(a => ({ name: a.name, quantity: a.quantity })) || [],
+          amenities: amenityPayload,
         });
         showToast(
           `Đã tạo phòng ${savedRoom.code} và tự động sinh ${savedRoom.total} vị trí giường`,
@@ -152,7 +161,10 @@ export function RoomsPage({
       await refetchRoomMatrix();
       return true;
     } catch (err: unknown) {
-      if (err instanceof Error) {
+      const apiMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      if (apiMsg) {
+        showToast(apiMsg);
+      } else if (err instanceof Error) {
         showToast(err.message);
       } else {
         showToast(isEdit ? "Cập nhật phòng thất bại" : "Tạo phòng thất bại");
