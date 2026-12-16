@@ -301,10 +301,18 @@ export default function App() {
             return t;
           }}
           onLogout={handleLogout}
-          onUpdateTenantProfile={async (id, prof, role) => {
-            // TODO: Replace with real API call when user profile API is available
-            console.log("Update tenant profile", { id, prof, role });
-            return { ...prof, id } as TenantRecord;
+          onUpdateTenantProfile={async (id, prof) => {
+            if (!env.USE_MOCK) {
+              const updatedProfile = await authApi.updateProfile({
+                phone: prof.phone,
+                permanentAddress: prof.address,
+                emergencyContactName: prof.emergencyContactName,
+                emergencyContactPhone: prof.emergencyContactPhone,
+              });
+              queryClient.setQueryData(["profile"], updatedProfile);
+              await queryClient.invalidateQueries({ queryKey: ["profile"] });
+            }
+            return { ...tenant, ...prof, id } as TenantRecord;
           }}
           showToast={showToast}
         />
