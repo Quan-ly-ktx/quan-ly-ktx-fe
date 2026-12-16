@@ -38,7 +38,7 @@ export function RoomsPage({
   onQuickOnboard?: (roomCode: string, bedCode: string) => void;
   showToast: (message: string) => void;
 }) {
-  const contracts = propsContracts ?? getMockSnapshot().contracts;
+  const contracts = propsContracts ?? [];
   const [roomTab, setRoomTab] = useState<"active" | "archived">("active");
   const [viewMode, setViewMode] = useState<"matrix" | "table">("matrix");
   const [floor, setFloor] = useState("Tất cả");
@@ -52,12 +52,16 @@ export function RoomsPage({
   const [selectedRoom, setSelectedRoom] = useState<RoomRecord | null>(null);
   const [deleteRoom, setDeleteRoom] = useState<RoomRecord | null>(null);
 
-  const { data: roomMatrix = [], refetch: refetchRoomMatrix } = useRoomMatrix({ floor: floor === "Tất cả" ? undefined : Number(floor), genderPolicy: gender === "Tất cả" ? undefined : gender, search: search || undefined });
+  const { data: roomMatrix = [], refetch: refetchRoomMatrix } = useRoomMatrix({
+    floor: floor === "Tất cả" ? undefined : Number(floor),
+    genderPolicy: gender === "Tất cả" ? undefined : (gender as "Nam" | "Nữ"),
+    search: search || undefined,
+  });
   const { data: archivedRoomsData = [] } = useArchivedRooms();
   const { data: amenities = [] } = useAmenities();
 
   const createRoomMutation = useCreateRoom();
-  const updateRoomMutation = useUpdateRoom("");
+  const updateRoomMutation = useUpdateRoom(editingRoom?.id ?? "");
   const archiveRoomMutation = useArchiveRoom();
   const restoreRoomMutation = useRestoreRoom();
   const hardDeleteRoomMutation = useHardDeleteRoom();
@@ -473,6 +477,7 @@ export function RoomsPage({
           filteredRooms={filteredRooms}
           activeRooms={activeRooms}
           tenants={tenants}
+          contracts={contracts}
           onSelectRoom={setSelectedRoom}
           onEditRoom={handleOpenEdit}
           onDeleteRoom={setDeleteRoom}
@@ -483,6 +488,7 @@ export function RoomsPage({
       <RoomDetailDrawer
         room={selectedRoomWithOcc}
         tenants={tenants}
+        contracts={contracts}
         onClose={() => setSelectedRoom(null)}
         onEdit={handleOpenEdit}
         onArchive={setDeleteRoom}
@@ -495,8 +501,9 @@ export function RoomsPage({
         onClose={() => setAddEditOpen(false)}
         editingRoom={editingRoom}
         tenants={tenants}
-        activeRooms={rooms}
+        activeRooms={activeRooms}
         availableFloors={availableFloors}
+        contracts={contracts}
         onSave={handleSaveRoom}
         showToast={showToast}
       />
