@@ -36,6 +36,7 @@ export function AdminSidebar({
   compact,
   onToggleCompact,
   badges = {},
+  userName,
 }: {
   activeNav: string;
   onNavigate: (label: string) => void;
@@ -44,7 +45,15 @@ export function AdminSidebar({
   compact: boolean;
   onToggleCompact: () => void;
   badges?: Record<string, number>;
+  userName?: string;
 }) {
+  const displayName = userName?.trim() || "Quản lý";
+  const initials = displayName
+    .split(/\s+/)
+    .slice(-2)
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase();
   return (
     <>
       {open && (
@@ -180,13 +189,13 @@ export function AdminSidebar({
             }`}
           >
             <div className="grid size-8 shrink-0 place-items-center rounded-sm bg-brand-50 text-xs font-semibold text-brand-700 border border-brand-100">
-              TL
+              {initials}
             </div>
             <div
               className={`min-w-0 flex-1 ${compact ? "lg:hidden" : ""}`}
             >
               <div className="truncate text-sm font-semibold text-slate-800">
-                Trần Thu Lan
+                {displayName}
               </div>
               <div className="truncate text-xs text-slate-500">
                 Quản lý cơ sở thuê

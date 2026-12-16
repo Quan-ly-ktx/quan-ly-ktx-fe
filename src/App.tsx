@@ -344,6 +344,11 @@ export default function App() {
           showToast={showToast}
           tickets={tickets}
           staffId={currentUser?.staffId}
+          initialProfile={{
+            name: profile?.staffProfile?.fullName || currentUser?.name || "Kỹ thuật viên",
+            phone: profile?.staffProfile?.phone || "",
+            email: profile?.email || currentUser?.email || "",
+          }}
         />
         {toastNode}
       </>
@@ -361,6 +366,7 @@ export default function App() {
         tickets={tickets}
         tenants={tenants}
         rooms={roomMatrix}
+        userName={currentUser?.name}
       >
         <div className="mx-auto max-w-[1280px]">
           {activeNav === "Bảng điều khiển" && (

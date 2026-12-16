@@ -36,15 +36,22 @@ export function NoticeSheet({
             <Icon name="close" className="size-4" />
           </Button>
         </div>
-        <div className="px-5 pb-2">
-          <button
-            type="button"
-            className="focus-ring h-10 cursor-pointer rounded-sm text-xs font-semibold text-brand-600 hover:text-brand-700"
-            onClick={onReadAll}
-          >
-            Đánh dấu tất cả đã đọc
-          </button>
-        </div>
+        {notices.some((n) => n.unread) && (
+          <div className="px-5 pb-2">
+            <button
+              type="button"
+              className="focus-ring h-10 cursor-pointer rounded-sm text-xs font-semibold text-brand-600 hover:text-brand-700"
+              onClick={onReadAll}
+            >
+              Đánh dấu tất cả đã đọc
+            </button>
+          </div>
+        )}
+        {notices.length === 0 ? (
+          <p className="px-5 py-10 text-center text-sm text-slate-500">
+            Chưa có thông báo nào.
+          </p>
+        ) : (
         <ul className="divide-y divide-slate-100 overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
           {notices.map((n) => (
             <li key={n.id}>
@@ -91,6 +98,7 @@ export function NoticeSheet({
             </li>
           ))}
         </ul>
+        )}
       </div>
     </div>
   );

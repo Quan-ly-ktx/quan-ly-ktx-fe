@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Icon } from "../../components/common/index.ts";
 import type { Ticket } from "../../types/incident.ts";
+import { env } from "../../config/env.ts";
 import {
   initialNotices,
   type Notice,
@@ -17,25 +18,37 @@ export function TechnicianApp({
   onLogout,
   showToast,
   staffId,
+  initialProfile,
 }: {
   tickets: Ticket[];
   onUpdate: (id: string, patch: Partial<Ticket>) => Promise<unknown>;
   onLogout: () => void;
   showToast: (message: string) => void;
   staffId?: string;
+  initialProfile?: Profile;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<"jobs" | "settings">("jobs");
-  const [notices, setNotices] = useState<Notice[]>(initialNotices);
+  const [notices, setNotices] = useState<Notice[]>(() => (env.USE_MOCK ? initialNotices : []));
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [profile, setProfile] = useState<Profile>({
-    name: "Võ Văn Thịnh",
-    phone: "0908 112 245",
-    email: "technician@gmail.com",
+    name: initialProfile?.name || "Kỹ thuật viên",
+    phone: initialProfile?.phone || "",
+    email: initialProfile?.email || "",
   });
 
-  const initials = profile.name
-    .split(" ")
+  useEffect(() => {
+    if (initialProfile) {
+      setProfile({
+        name: initialProfile.name || "Kỹ thuật viên",
+        phone: initialProfile.phone || "",
+        email: initialProfile.email || "",
+      });
+    }
+  }, [initialProfile?.name, initialProfile?.phone, initialProfile?.email]);
+
+  const initials = (profile.name.trim() || "KT")
+    .split(/\s+/)
     .slice(-2)
     .map((p) => p[0])
     .join("")
