@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authApi } from "./authApi.ts";
 import { setTokens, clearTokens } from "./tokens.ts";
-import type { LoginRequest, UserProfileResponse, ChangePasswordRequest } from "../types/auth.ts";
+import type { AuthResponse, LoginRequest, UserProfileResponse, ChangePasswordRequest } from "../../types/auth.ts";
 import { getRefreshToken } from "./tokens.ts";
 
 // Export convenience functions for non-hook usage (e.g., in LoginPage)
@@ -83,5 +83,3 @@ export function useUpdateProfile() {
   });
 }
 
-// Re-export AuthResponse for typing
-import type { AuthResponse } from "../types/auth.ts";

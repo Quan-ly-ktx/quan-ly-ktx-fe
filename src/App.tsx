@@ -70,7 +70,8 @@ export default function App() {
   });
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
 
-  const hasValidToken = !!getAccessToken() && !isTokenExpired(getAccessToken());
+  const accessToken = getAccessToken();
+  const hasValidToken = !!accessToken && !isTokenExpired(accessToken);
   const { data: profile } = useProfile(hasValidToken);
 
   const [toast, setToast] = useState<string | null>(null);
@@ -80,9 +81,9 @@ export default function App() {
   const isManager = hasValidToken && role === "manager";
   const isTechnician = hasValidToken && role === "technician";
   const isTenant = hasValidToken && role === "tenant";
-  const { data: tenantsData, refetch: refetchTenants } = useTenants(undefined, { enabled: isManager });
+  const { data: tenantsData } = useTenants(undefined, { enabled: isManager });
   const { data: _vehicles = [] } = useAdminVehicles(undefined, { enabled: isManager });
-  const { data: rawRoomMatrix = [] } = useRoomMatrix(undefined, { enabled: isManager });
+  const { data: roomMatrix = [] } = useRoomMatrix(undefined, { enabled: isManager });
   const { data: adminIncidentsData } = useAdminIncidents(undefined, {
     enabled: !env.USE_MOCK && isManager,
   });
@@ -99,40 +100,7 @@ export default function App() {
     enabled: !env.USE_MOCK && isTenant,
   });
 
-  const tenants: TenantRecord[] = Array.isArray(tenantsData)
-    ? tenantsData
-    : (tenantsData?.content ?? []);
-
-  const roomMatrix: RoomRecord[] = (rawRoomMatrix as Array<Record<string, unknown>>).map((r) => {
-    const rawBeds = Array.isArray(r.beds) ? (r.beds as Array<Record<string, unknown>>) : [];
-    const genderPolicy = r.genderPolicy as string | undefined;
-    const gender: RoomGender = genderPolicy === "FEMALE" ? "Nữ" : "Nam";
-    const total = Number(r.totalBeds ?? r.total ?? rawBeds.length ?? 4);
-    const type: RoomType = total >= 8 ? "8 giường" : total >= 6 ? "6 giường" : "4 giường";
-    const code = String(r.roomNumber ?? r.code ?? "");
-    const bedOverrides: Record<string, { id: string; roomId: string; status: BedStatus }> = {};
-    for (const b of rawBeds) {
-      const slot = String(b.slotKey ?? b.bedCode ?? "");
-      if (slot) {
-        bedOverrides[slot] = {
-          id: String(b.id ?? ""),
-          roomId: String(b.roomId ?? r.id ?? ""),
-          status: (b.status as BedStatus) ?? "AVAILABLE",
-        };
-      }
-    }
-    return {
-      id: String(r.id ?? ""),
-      code,
-      floor: Number(r.floor ?? 1),
-      type,
-      gender,
-      total,
-      basePrice: Number(r.basePrice ?? r.price ?? 0),
-      amenities: Array.isArray(r.amenities) ? (r.amenities as RoomRecord["amenities"]) : [],
-      bedOverrides,
-    };
-  });
+  const tenants: TenantRecord[] = Array.isArray(tenantsData) ? tenantsData : [];
 
   const invoices: Invoice[] = [];
   const rawIncidentItems =
@@ -407,40 +375,40 @@ export default function App() {
             />
           )}
 
-          {activeNav === "Phòng & Giường" && (
+          {(activeNav === "Phòng & giường" || activeNav === "Phòng & Giường") && (
             <RoomsPage
               rooms={roomMatrix}
               tenants={tenants}
               contracts={contracts}
-              onRoomsChange={async (r) => {
+              onRoomsChange={async (r: RoomRecord[]) => {
                 // TODO: Replace with real API call
                 console.log("Save rooms", r);
               }}
-              onCreateRoom={(r) => {
+              onCreateRoom={(r: RoomRecord) => {
                 // TODO: Replace with real API call
                 console.log("Create room", r);
               }}
-              onUpdateRoom={(id, r) => {
+              onUpdateRoom={(id: string, r: Partial<RoomRecord>) => {
                 // TODO: Replace with real API call
                 console.log("Update room", { id, r });
               }}
-              onDeleteRoom={(id) => {
+              onDeleteRoom={(id: string) => {
                 // TODO: Replace with real API call
                 console.log("Delete room", id);
               }}
-              onDeleteMistakenRoom={(id) => {
+              onDeleteMistakenRoom={(id: string) => {
                 // TODO: Replace with real API call
                 console.log("Delete mistaken room", id);
               }}
-              onArchiveRoom={(id) => {
+              onArchiveRoom={(id: string) => {
                 // TODO: Replace with real API call
                 console.log("Archive room", id);
               }}
-              onRestoreRoom={(id) => {
+              onRestoreRoom={(id: string) => {
                 // TODO: Replace with real API call
                 console.log("Restore room", id);
               }}
-              onUpdateBedStatus={(id, s) => {
+              onUpdateBedStatus={(id: string, s: BedStatus) => {
                 // TODO: Replace with real API call
                 console.log("Update bed status", { id, s });
               }}
@@ -459,6 +427,7 @@ export default function App() {
           {activeNav === "Người thuê" && (
             <TenantsPage
               rooms={roomMatrix}
+              invoices={invoices}
               initialSlot={onboardSlot}
               onClearInitialSlot={() => setOnboardSlot(null)}
               showToast={showToast}
@@ -573,7 +542,7 @@ export default function App() {
             />
           )}
 
-          {activeNav === "Kỹ thuật viên" && (
+          {(activeNav === "Kĩ thuật viên" || activeNav === "Kỹ thuật viên") && (
             <TechnicianAccountsPage
               onOpenQuick={setQuick}
               showToast={showToast}

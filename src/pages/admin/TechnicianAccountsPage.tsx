@@ -16,14 +16,14 @@ export function TechnicianAccountsPage({
 }: Toast & {
   onOpenQuick?: (kind: any) => void;
 }) {
+  const [selected, setSelected] = useState<string | null>(null);
   const { data: staff = [], isLoading, refetch } = useTechnicians();
   const createTech = useCreateTechnician();
-  const updateTech = useUpdateTechnician("");
+  const updateTech = useUpdateTechnician(selected ?? "");
   const toggleTech = useToggleTechnicianStatus();
   const resetTechPwd = useResetTechnicianPassword();
   const [form, setForm] = useState(emptyForm);
   const [edit, setEdit] = useState(emptyForm);
-  const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [once, setOnce] = useState("");

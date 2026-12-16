@@ -1,16 +1,160 @@
-import { apiClient } from "./client.ts";
-import type { TenantVehicle, VehicleChangeRequest } from "../types/tenant.ts";
+import { apiClient, unwrapList, unwrapSingle } from "./client.ts";
+import type {
+  TenantVehicle,
+  VehicleChangeRequest,
+  VehicleChangeRequestStatus,
+  VehicleStatus as FrontendVehicleStatus,
+} from "../../types/tenant.ts";
 
 type VehicleStatus = "PENDING" | "ACTIVE" | "REJECTED" | "REVOKED" | "CANCELLED" | "REPLACED";
+
+function mapVehicleType(val: unknown): TenantVehicle["type"] {
+  const s = String(val ?? "").trim();
+  switch (s.toUpperCase()) {
+    case "SCOOTER":
+      return "Xe tay ga";
+    case "MOTORCYCLE":
+    case "MOTORBIKE":
+      return "Xe số";
+    case "ELECTRIC_BIKE":
+    case "ELECTRIC_MOTORBIKE":
+      return "Xe máy điện";
+    case "CLUTCH_BIKE":
+      return "Xe côn tay";
+    case "BICYCLE":
+    case "BIKE":
+      return "Xe đạp";
+    case "ELECTRIC_BICYCLE":
+      return "Xe đạp điện";
+    default:
+      return (s || "Xe máy") as TenantVehicle["type"];
+  }
+}
+
+function mapVehicleStatus(val: unknown): FrontendVehicleStatus {
+  const s = String(val ?? "").toUpperCase();
+  switch (s) {
+    case "ISSUED":
+    case "ACTIVE":
+      return "ISSUED";
+    case "REJECTED":
+      return "REJECTED";
+    case "REVOKED":
+      return "REVOKED";
+    case "REPLACED":
+      return "REPLACED";
+    case "CANCELLED":
+      return "CANCELLED";
+    case "PENDING":
+    case "PENDING_CARD":
+    default:
+      return "PENDING_CARD";
+  }
+}
+
+function mapCardStatus(status: FrontendVehicleStatus): TenantVehicle["cardStatus"] {
+  switch (status) {
+    case "ISSUED":
+      return "Đã cấp thẻ";
+    case "REJECTED":
+      return "Bị từ chối";
+    case "REVOKED":
+      return "Đã thu hồi";
+    case "REPLACED":
+      return "Đã thay thế";
+    case "CANCELLED":
+      return "Đã hủy";
+    case "PENDING_CARD":
+    default:
+      return "Chưa cấp thẻ";
+  }
+}
+
+function mapVehicle(raw: Record<string, unknown>): TenantVehicle {
+  const vehicleStatus = mapVehicleStatus(raw.vehicleStatus ?? raw.status);
+  const frontAvailable = Boolean(raw.registrationFrontAvailable || raw.registrationFront);
+  const backAvailable = Boolean(raw.registrationBackAvailable || raw.registrationBack);
+  return {
+    id: String(raw.id ?? ""),
+    tenantId: String(raw.tenantId ?? ""),
+    plate: String(raw.plate ?? raw.licensePlate ?? ""),
+    type: mapVehicleType(raw.type ?? raw.vehicleType),
+    brand: String(raw.brand ?? ""),
+    color: String(raw.color ?? ""),
+    cardStatus: (raw.cardStatus as TenantVehicle["cardStatus"]) ?? mapCardStatus(vehicleStatus),
+    registration:
+      (raw.registration as TenantVehicle["registration"]) ??
+      (frontAvailable && backAvailable ? "Đủ 2 mặt" : "Chưa có"),
+    vehicleStatus,
+    cardCode: raw.cardCode != null ? String(raw.cardCode) : undefined,
+    registrationFront: raw.registrationFront != null ? String(raw.registrationFront) : undefined,
+    registrationBack: raw.registrationBack != null ? String(raw.registrationBack) : undefined,
+    registeredAt:
+      raw.registeredAt != null
+        ? String(raw.registeredAt)
+        : raw.createdAt != null
+          ? String(raw.createdAt)
+          : undefined,
+    rejectionReason: raw.rejectionReason != null ? String(raw.rejectionReason) : undefined,
+    rejectedAt: raw.rejectedAt != null ? String(raw.rejectedAt) : undefined,
+    rejectedBy:
+      raw.rejectedBy != null
+        ? String(raw.rejectedBy)
+        : raw.rejectedByStaffId != null
+          ? String(raw.rejectedByStaffId)
+          : undefined,
+    replacedByVehicleId:
+      raw.replacedByVehicleId != null ? String(raw.replacedByVehicleId) : undefined,
+    replacedVehicleId:
+      raw.replacedVehicleId != null ? String(raw.replacedVehicleId) : undefined,
+    revokedAt: raw.revokedAt != null ? String(raw.revokedAt) : undefined,
+    cancelledAt: raw.cancelledAt != null ? String(raw.cancelledAt) : undefined,
+  };
+}
+
+function mapVehicleChangeRequest(raw: Record<string, unknown>): VehicleChangeRequest {
+  const existingNew = raw.newVehicle as VehicleChangeRequest["newVehicle"] | undefined;
+  return {
+    id: String(raw.id ?? ""),
+    tenantId: String(raw.tenantId ?? ""),
+    currentVehicleId: String(raw.currentVehicleId ?? ""),
+    newVehicle: existingNew ?? {
+      plate: String(raw.proposedLicensePlate ?? ""),
+      type: mapVehicleType(raw.proposedVehicleType),
+      brand: String(raw.proposedBrand ?? ""),
+      color: String(raw.proposedColor ?? ""),
+    },
+    createdAt: String(raw.createdAt ?? ""),
+    status: (String(raw.status ?? "PENDING").toUpperCase() as VehicleChangeRequestStatus),
+    rejectionReason: raw.rejectionReason != null ? String(raw.rejectionReason) : undefined,
+    processedBy:
+      raw.processedBy != null
+        ? String(raw.processedBy)
+        : raw.processedByStaffId != null
+          ? String(raw.processedByStaffId)
+          : undefined,
+    processedAt: raw.processedAt != null ? String(raw.processedAt) : undefined,
+    createdVehicleId:
+      raw.createdVehicleId != null
+        ? String(raw.createdVehicleId)
+        : raw.newVehicleId != null
+          ? String(raw.newVehicleId)
+          : undefined,
+  };
+}
 
 export const vehicleApi = {
   // Tenant vehicle (my vehicle)
   getMyVehicle: (): Promise<TenantVehicle> => {
-    return apiClient.get<TenantVehicle>("/tenant/vehicles/me").then((res) => res.data);
+    return apiClient
+      .get("/tenant/vehicles/me")
+      .then((res) => mapVehicle(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   getVehicles: (): Promise<TenantVehicle[]> => {
-    return apiClient.get<TenantVehicle[]>("/tenant/vehicles").then((res) => res.data);
+    return apiClient
+      .get("/tenant/vehicles")
+      .then((res) => unwrapList<Record<string, unknown>>(res.data).map(mapVehicle));
   },
 
   registerVehicle: (data: {
@@ -32,15 +176,17 @@ export const vehicleApi = {
     if (data.registrationBack) formData.append("registrationBack", data.registrationBack);
 
     return apiClient
-      .post<TenantVehicle>("/tenant/vehicles", formData, {
+      .post("/tenant/vehicles", formData, {
         headers: { "Content-Type": "multipart/form-data" },
       })
-      .then((res) => res.data);
+      .then((res) => mapVehicle(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   // Tenant vehicle change request
   getVehicleChangeRequests: (): Promise<VehicleChangeRequest[]> => {
-    return apiClient.get<VehicleChangeRequest[]>("/tenant/vehicle-change-requests").then((res) => res.data);
+    return apiClient
+      .get("/tenant/vehicle-change-requests")
+      .then((res) => unwrapList<Record<string, unknown>>(res.data).map(mapVehicleChangeRequest));
   },
 
   createVehicleChangeRequest: (data: {
@@ -62,53 +208,53 @@ export const vehicleApi = {
     if (data.backImage) formData.append("backImage", data.backImage);
 
     return apiClient
-      .post<VehicleChangeRequest>("/tenant/vehicle-change-requests", formData, {
+      .post("/tenant/vehicle-change-requests", formData, {
         headers: { "Content-Type": "multipart/form-data" },
       })
-      .then((res) => res.data);
+      .then((res) => mapVehicleChangeRequest(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   getVehicleChangeRequest: (id: string): Promise<VehicleChangeRequest> => {
     return apiClient
-      .get<VehicleChangeRequest>(`/tenant/vehicle-change-requests/${id}`)
-      .then((res) => res.data);
+      .get(`/tenant/vehicle-change-requests/${id}`)
+      .then((res) => mapVehicleChangeRequest(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   // Admin vehicles
-  getAdminVehicles: (params?: { search?: string; status?: VehicleStatus }): Promise<{
-    content: TenantVehicle[];
-    totalElements: number;
-    totalPages: number;
-  }> => {
+  getAdminVehicles: (params?: { search?: string; status?: VehicleStatus }): Promise<TenantVehicle[]> => {
     return apiClient
-      .get<TenantVehicle[]>("/admin/vehicles", { params })
-      .then((res) => res.data);
+      .get("/admin/vehicles", { params })
+      .then((res) => unwrapList<Record<string, unknown>>(res.data).map(mapVehicle));
   },
 
   getAdminVehicle: (id: string): Promise<TenantVehicle> => {
-    return apiClient.get<TenantVehicle>(`/admin/vehicles/${id}`).then((res) => res.data);
+    return apiClient
+      .get(`/admin/vehicles/${id}`)
+      .then((res) => mapVehicle(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   createAdminVehicle: (tenantId: string, vehicleType: string, brand: string, color: string): Promise<TenantVehicle> => {
     return apiClient
-      .post<TenantVehicle>("/admin/vehicles", { tenantId, vehicleType, brand, color })
-      .then((res) => res.data);
+      .post("/admin/vehicles", { tenantId, vehicleType, brand, color })
+      .then((res) => mapVehicle(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   issueVehicleCard: (id: string, cardCode: string): Promise<TenantVehicle> => {
     return apiClient
-      .patch<TenantVehicle>(`/admin/vehicles/${id}/issue-card`, { cardCode })
-      .then((res) => res.data);
+      .patch(`/admin/vehicles/${id}/issue-card`, { cardCode })
+      .then((res) => mapVehicle(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   rejectVehicle: (id: string, reason: string): Promise<TenantVehicle> => {
     return apiClient
-      .patch<TenantVehicle>(`/admin/vehicles/${id}/reject`, { reason })
-      .then((res) => res.data);
+      .patch(`/admin/vehicles/${id}/reject`, { reason })
+      .then((res) => mapVehicle(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   revokeVehicleCard: (id: string): Promise<TenantVehicle> => {
-    return apiClient.patch<TenantVehicle>(`/admin/vehicles/${id}/revoke-card`).then((res) => res.data);
+    return apiClient
+      .patch(`/admin/vehicles/${id}/revoke-card`)
+      .then((res) => mapVehicle(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   deleteVehicle: (id: string): Promise<void> => {
@@ -116,31 +262,27 @@ export const vehicleApi = {
   },
 
   // Admin vehicle change requests
-  getAdminVehicleChangeRequests: (params?: { search?: string; status?: string }): Promise<{
-    content: VehicleChangeRequest[];
-    totalElements: number;
-    totalPages: number;
-  }> => {
+  getAdminVehicleChangeRequests: (params?: { search?: string; status?: string }): Promise<VehicleChangeRequest[]> => {
     return apiClient
-      .get<VehicleChangeRequest[]>("/admin/vehicle-change-requests", { params })
-      .then((res) => res.data);
+      .get("/admin/vehicle-change-requests", { params })
+      .then((res) => unwrapList<Record<string, unknown>>(res.data).map(mapVehicleChangeRequest));
   },
 
   getAdminVehicleChangeRequest: (id: string): Promise<VehicleChangeRequest> => {
     return apiClient
-      .get<VehicleChangeRequest>(`/admin/vehicle-change-requests/${id}`)
-      .then((res) => res.data);
+      .get(`/admin/vehicle-change-requests/${id}`)
+      .then((res) => mapVehicleChangeRequest(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   approveVehicleChangeRequest: (id: string): Promise<VehicleChangeRequest> => {
     return apiClient
-      .patch<VehicleChangeRequest>(`/admin/vehicle-change-requests/${id}/approve`)
-      .then((res) => res.data);
+      .patch(`/admin/vehicle-change-requests/${id}/approve`)
+      .then((res) => mapVehicleChangeRequest(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
   rejectVehicleChangeRequest: (id: string, reason: string): Promise<VehicleChangeRequest> => {
     return apiClient
-      .patch<VehicleChangeRequest>(`/admin/vehicle-change-requests/${id}/reject`, { reason })
-      .then((res) => res.data);
+      .patch(`/admin/vehicle-change-requests/${id}/reject`, { reason })
+      .then((res) => mapVehicleChangeRequest(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 };

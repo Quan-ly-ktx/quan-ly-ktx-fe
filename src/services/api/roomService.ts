@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { roomApi } from "./roomApi.ts";
-import type { RoomRecord, BedRecord, BedStatus, RoomType, RoomGender } from "../types/room.ts";
-import type { TenantRecord } from "../types/tenant.ts";
+import type { RoomRecord, BedStatus, RoomType, RoomGender } from "../../types/room.ts";
+import type { TenantRecord } from "../../types/tenant.ts";
 
 type RoomSummaryResponse = {
   id: string;
@@ -89,99 +89,91 @@ export function useRoom(id: string) {
 export function useCreateRoom() {
   const queryClient = useQueryClient();
 
-  return useMutation<RoomDetailResponse, Error, {
+  return useMutation<RoomRecord, Error, {
     roomNumber: string;
     floor: number;
     roomType: RoomType;
     genderPolicy: RoomGender;
     basePrice: number;
     amenities?: AmenityItem[];
-  }>(
-    (data) => roomApi.createRoom(data),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["rooms"] });
-        queryClient.invalidateQueries({ queryKey: ["room-matrix"] });
-        queryClient.invalidateQueries({ queryKey: ["archived-rooms"] });
-      },
+  }>({
+    mutationFn: (data) => roomApi.createRoom(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["rooms"] });
+      queryClient.invalidateQueries({ queryKey: ["room-matrix"] });
+      queryClient.invalidateQueries({ queryKey: ["archived-rooms"] });
     },
-  );
+  });
 }
 
 export function useUpdateRoom(id: string) {
   const queryClient = useQueryClient();
 
-  return useMutation<RoomDetailResponse, Error, Partial<{
+  return useMutation<RoomRecord, Error, Partial<{
     roomNumber: string;
     genderPolicy: RoomGender;
     basePrice: number;
     amenities: AmenityItem[];
-  }>>(
-    (data) => roomApi.updateRoom(id, data),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["rooms"] });
-        queryClient.invalidateQueries({ queryKey: ["archived-rooms"] });
-        queryClient.invalidateQueries({ queryKey: ["room", id] });
-      },
+  }>>({
+    mutationFn: (data) => roomApi.updateRoom(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["rooms"] });
+      queryClient.invalidateQueries({ queryKey: ["room-matrix"] });
+      queryClient.invalidateQueries({ queryKey: ["archived-rooms"] });
+      queryClient.invalidateQueries({ queryKey: ["room", id] });
     },
-  );
+  });
 }
 
 export function useArchiveRoom() {
   const queryClient = useQueryClient();
 
-  return useMutation<void, Error, string>(
-    (id) => roomApi.archiveRoom(id),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["rooms"] });
-      },
+  return useMutation<void, Error, string>({
+    mutationFn: (id) => roomApi.archiveRoom(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["rooms"] });
+      queryClient.invalidateQueries({ queryKey: ["room-matrix"] });
     },
-  );
+  });
 }
 
 export function useRestoreRoom() {
   const queryClient = useQueryClient();
 
-  return useMutation<RoomDetailResponse, Error, string>(
-    (id) => roomApi.restoreRoom(id),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["rooms"] });
-        queryClient.invalidateQueries({ queryKey: ["archived-rooms"] });
-      },
+  return useMutation<RoomRecord, Error, string>({
+    mutationFn: (id) => roomApi.restoreRoom(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["rooms"] });
+      queryClient.invalidateQueries({ queryKey: ["room-matrix"] });
+      queryClient.invalidateQueries({ queryKey: ["archived-rooms"] });
     },
-  );
+  });
 }
 
 export function useHardDeleteRoom() {
   const queryClient = useQueryClient();
 
-  return useMutation<void, Error, { id: string; type: "permanent" | "incorrect" }>(
-    ({ id, type }) => roomApi.hardDeleteRoom(id, type),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["archived-rooms"] });
-      },
+  return useMutation<void, Error, { id: string; type: "permanent" | "incorrect" }>({
+    mutationFn: ({ id, type }) => roomApi.hardDeleteRoom(id, type),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["archived-rooms"] });
+      queryClient.invalidateQueries({ queryKey: ["room-matrix"] });
     },
-  );
+  });
 }
 
 // Bed status
 export function useUpdateBedStatus() {
   const queryClient = useQueryClient();
 
-  return useMutation<BedResponse, Error, { id: string; status: BedStatus }>(
-    ({ id, status }) => roomApi.updateBedStatus(id, status),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["rooms"] });
-        queryClient.invalidateQueries({ queryKey: ["room-matrix"] });
-        queryClient.invalidateQueries({ queryKey: ["archived-rooms"] });
-      },
+  return useMutation<BedResponse, Error, { id: string; status: BedStatus }>({
+    mutationFn: ({ id, status }) => roomApi.updateBedStatus(id, status),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["rooms"] });
+      queryClient.invalidateQueries({ queryKey: ["room-matrix"] });
+      queryClient.invalidateQueries({ queryKey: ["archived-rooms"] });
     },
-  );
+  });
 }
 
 // Amenities
@@ -196,13 +188,12 @@ export function useAmenities() {
 export function useOnboard() {
   const queryClient = useQueryClient();
 
-  return useMutation<OnboardingResponse, Error, OnboardingRequest>(
-    (data) => roomApi.onboard(data),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["tenants"] });
-        queryClient.invalidateQueries({ queryKey: ["rooms"] });
-      },
+  return useMutation<OnboardingResponse, Error, OnboardingRequest>({
+    mutationFn: (data) => roomApi.onboard(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["tenants"] });
+      queryClient.invalidateQueries({ queryKey: ["rooms"] });
+      queryClient.invalidateQueries({ queryKey: ["room-matrix"] });
     },
-  );
+  });
 }

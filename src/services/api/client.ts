@@ -142,4 +142,30 @@ apiClient.interceptors.response.use(
   }
 );
 
+export function unwrapSingle<T>(payload: unknown): T {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "data" in payload &&
+    (payload as { data?: unknown }).data !== undefined
+  ) {
+    return (payload as { data: T }).data;
+  }
+  return payload as T;
+}
+
+export function unwrapList<T>(payload: unknown): T[] {
+  const inner = unwrapSingle<unknown>(payload);
+  if (Array.isArray(inner)) return inner as T[];
+  if (inner && typeof inner === "object") {
+    if ("items" in inner && Array.isArray((inner as { items?: unknown }).items)) {
+      return (inner as { items: T[] }).items;
+    }
+    if ("content" in inner && Array.isArray((inner as { content?: unknown }).content)) {
+      return (inner as { content: T[] }).content;
+    }
+  }
+  return [];
+}
+
 export { apiClient };

@@ -277,9 +277,9 @@ export function IncidentsPage({
                   </td>
                   <td className="px-6 py-4">
                     <p className="text-sm font-semibold text-slate-900">
-                      {v.tenant}
+                      {v.tenant ?? v.tenantName}
                     </p>
-                    <p className="font-mono text-xs text-slate-500">{v.room}</p>
+                    <p className="font-mono text-xs text-slate-500">{v.room ?? ""}</p>
                   </td>
                   <td className="max-w-xs px-6 py-4">
                     <p className="text-sm font-medium text-slate-800">
@@ -527,8 +527,8 @@ export function IncidentsPage({
 
       {viol && (
         <Drawer
-          title={viol.tenant}
-          subtitle={`${viol.id} · ${viol.room}`}
+          title={viol.tenant ?? viol.tenantName}
+          subtitle={`${viol.id}${viol.room ? ` · ${viol.room}` : ""}`}
           onClose={() => setViol(null)}
         >
           <Badge tone={lvlTone(viol.level)}>

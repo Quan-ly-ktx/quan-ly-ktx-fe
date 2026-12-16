@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { userApi } from "./userApi.ts";
-import type { TechnicianResponse } from "../types/technician.ts";
-import type { TenantRecord } from "../types/tenant.ts";
+import type { TechnicianResponse } from "../../types/technician.ts";
+import type { TenantRecord } from "../../types/tenant.ts";
 
 export function useTechnicians(params?: {
   active?: boolean;
