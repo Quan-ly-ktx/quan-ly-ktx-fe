@@ -22,8 +22,10 @@ import type { Priority, Ticket } from "./types/incident.ts";
 import type { Role, UserProfile, LoginRequest } from "./types/auth.ts";
 import type {
   ContractDocumentRecord,
+  ContractRecord,
   TenantVehicle,
   TenantRecord,
+  VehicleChangeRequest,
 } from "./types/tenant.ts";
 import type { FacilityExpense, Invoice } from "./types/invoice.ts";
 import type { RoomRecord, BedStatus } from "./types/room.ts";
@@ -46,16 +48,21 @@ export default function App() {
   const [role, setRole] = useState<Role | null>(() => (getAccessToken() ? "manager" : null));
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
 
-  const hasValidToken = !!getAccessToken() && !isTokenExpired(getAccessToken());
+  const accessToken = getAccessToken();
+  const hasValidToken = !!accessToken && !isTokenExpired(accessToken);
   const { data: profile } = useProfile(hasValidToken);
 
   const [toast, setToast] = useState<string | null>(null);
   const showToast = (message: string) => setToast(message);
   const closeToast = () => setToast(null);
 
-  const { data: tenants = [], refetch: refetchTenants } = useTenants(undefined, { enabled: hasValidToken });
-  const { data: vehicles = [] } = useAdminVehicles(undefined, { enabled: hasValidToken });
+  const { data: tenants = [] } = useTenants(undefined, { enabled: hasValidToken });
   const { data: roomMatrix = [] } = useRoomMatrix(undefined, { enabled: hasValidToken });
+  const [tickets] = useState<Ticket[]>([]);
+  const [contracts] = useState<ContractRecord[]>([]);
+  const [invoices] = useState<Invoice[]>([]);
+  const [expenses] = useState<FacilityExpense[]>([]);
+  const [vehicleChangeRequests] = useState<VehicleChangeRequest[]>([]);
 
   const [activeNav, setActiveNav] = useState("Bảng điều khiển");
   const [quick, setQuick] = useState<QuickKind | null>(null);
@@ -186,7 +193,7 @@ export default function App() {
       <>
         <TechnicianApp
           onLogout={handleLogout}
-          onUpdate={(id, patch) => {
+          onUpdate={async (id, patch) => {
             // TODO: Replace with real API call when incident API is available
             console.log("Update ticket", { id, patch, staffId: currentUser?.staffId });
           }}
@@ -224,46 +231,46 @@ export default function App() {
             />
           )}
 
-          {activeNav === "Phòng & Giường" && (
+          {(activeNav === "Phòng & giường" || activeNav === "Phòng & Giường") && (
             <RoomsPage
               rooms={roomMatrix}
               tenants={tenants}
               contracts={contracts}
-              onRoomsChange={async (r) => {
+              onRoomsChange={async (r: RoomRecord[]) => {
                 // TODO: Replace with real API call
                 console.log("Save rooms", r);
               }}
-              onCreateRoom={(r) => {
+              onCreateRoom={(r: RoomRecord) => {
                 // TODO: Replace with real API call
                 console.log("Create room", r);
               }}
-              onUpdateRoom={(id, r) => {
+              onUpdateRoom={(id: string, r: Partial<RoomRecord>) => {
                 // TODO: Replace with real API call
                 console.log("Update room", { id, r });
               }}
-              onDeleteRoom={(id) => {
+              onDeleteRoom={(id: string) => {
                 // TODO: Replace with real API call
                 console.log("Delete room", id);
               }}
-              onDeleteMistakenRoom={(id) => {
+              onDeleteMistakenRoom={(id: string) => {
                 // TODO: Replace with real API call
                 console.log("Delete mistaken room", id);
               }}
-              onArchiveRoom={(id) => {
+              onArchiveRoom={(id: string) => {
                 // TODO: Replace with real API call
                 console.log("Archive room", id);
               }}
-              onRestoreRoom={(id) => {
+              onRestoreRoom={(id: string) => {
                 // TODO: Replace with real API call
                 console.log("Restore room", id);
               }}
-              onUpdateBedStatus={(id, s) => {
+              onUpdateBedStatus={(id: string, s: BedStatus) => {
                 // TODO: Replace with real API call
                 console.log("Update bed status", { id, s });
               }}
               onQuickOnboard={(roomCode, bedCode) => {
-                const targetRoom = roomMatrix.find((item) => item.roomNumber === roomCode);
-                const targetBed = targetRoom?.beds?.find((b) => b.bedCode === bedCode);
+                const targetRoom = roomMatrix.find((item) => item.code === roomCode);
+                const targetBed = targetRoom?.bedOverrides?.[bedCode];
                 if (targetRoom && targetBed) {
                   setOnboardSlot({ roomId: targetRoom.id, bedId: targetBed.id });
                 }
@@ -276,6 +283,7 @@ export default function App() {
           {activeNav === "Người thuê" && (
             <TenantsPage
               rooms={roomMatrix}
+              invoices={invoices}
               initialSlot={onboardSlot}
               onClearInitialSlot={() => setOnboardSlot(null)}
               showToast={showToast}
@@ -372,7 +380,7 @@ export default function App() {
             />
           )}
 
-          {activeNav === "Kỹ thuật viên" && (
+          {(activeNav === "Kĩ thuật viên" || activeNav === "Kỹ thuật viên") && (
             <TechnicianAccountsPage
               onOpenQuick={setQuick}
               showToast={showToast}

@@ -21,6 +21,8 @@ type IncidentViolation = {
   id: string;
   tenantId: string;
   tenantName: string;
+  tenant?: string;
+  room?: string;
   type: string;
   level: "Nhắc nhở" | "Cảnh cáo" | "Phạt tiền";
   fine?: number;
@@ -114,7 +116,7 @@ export function IncidentsPage({
     }
     try {
       if (!env.USE_MOCK) throw new Error("API vi phạm chưa được tích hợp.");
-      recordViolation(tenant, { type: form.type, note: form.note, date: formatDateInputToDisplay(form.date), level: form.level, fine: isFine ? Number(form.fine) : undefined });
+      recordViolation(tenant, { type: form.type, note: form.note, date: formatDateInputToDisplay(form.date), level: form.level as IncidentViolation["level"], fine: isFine ? Number(form.fine) : undefined });
       setViolations(getViolations());
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Không thể ghi nhận vi phạm.");
@@ -262,9 +264,9 @@ export function IncidentsPage({
                   </td>
                   <td className="px-6 py-4">
                     <p className="text-sm font-semibold text-slate-900">
-                      {v.tenant}
+                      {v.tenant ?? v.tenantName}
                     </p>
-                    <p className="font-mono text-xs text-slate-500">{v.room}</p>
+                    <p className="font-mono text-xs text-slate-500">{v.room ?? ""}</p>
                   </td>
                   <td className="max-w-xs px-6 py-4">
                     <p className="text-sm font-medium text-slate-800">
@@ -512,8 +514,8 @@ export function IncidentsPage({
 
       {viol && (
         <Drawer
-          title={viol.tenant}
-          subtitle={`${viol.id} · ${viol.room}`}
+          title={viol.tenant ?? viol.tenantName}
+          subtitle={`${viol.id}${viol.room ? ` · ${viol.room}` : ""}`}
           onClose={() => setViol(null)}
         >
           <Badge tone={lvlTone(viol.level)}>

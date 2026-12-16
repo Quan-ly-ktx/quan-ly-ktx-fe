@@ -39,21 +39,23 @@ const emptyTenantForm: {
 
 export function TenantsPage({
   rooms,
+  invoices = [],
   initialSlot = null,
   onClearInitialSlot,
   showToast,
 }: {
   rooms: RoomRecord[];
+  invoices?: Invoice[];
   initialSlot?: { roomId: string; bedId: string } | null;
   onClearInitialSlot?: () => void;
   showToast: (message: string) => void;
 }) {
+  const [selected, setSelected] = useState<TenantRecord | null>(null);
   const { data: tenants = [], refetch } = useTenants();
   const onboard = useOnboard();
-  const updateTenant = useUpdateTenant("");
+  const updateTenant = useUpdateTenant(selected?.id ?? "");
   const resetTenantPwd = useResetTenantPassword();
   const [addOpen, setAddOpen] = useState(false);
-  const [selected, setSelected] = useState<TenantRecord | null>(null);
   const [profileDraft, setProfileDraft] = useState<TenantRecord | null>(null);
   const [profileTab, setProfileTab] = useState("Thông tin cá nhân");
   const [query, setQuery] = useState("");
