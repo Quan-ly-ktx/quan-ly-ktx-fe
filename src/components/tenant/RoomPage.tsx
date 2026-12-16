@@ -95,25 +95,25 @@ export function RoomPage({
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <article className="overflow-hidden rounded-sm border border-slate-200 bg-white shadow-xs">
-            <div className="relative overflow-hidden bg-slate-900 p-6 text-white">
+            <div className="relative overflow-hidden bg-gradient-to-br from-brand-600 to-brand-700 p-6 text-white">
               <div className="relative flex items-start justify-between">
                 <div>
-                  <div className="font-mono text-xs uppercase tracking-wider text-slate-400">
+                  <div className="font-mono text-xs uppercase tracking-wider text-brand-100">
                     Phòng đang ở
                   </div>
                   <div className="mt-2 flex items-baseline gap-3">
                     <span className="font-mono text-4xl font-bold tracking-tight text-white">
                       {TENANT.room}
                     </span>
-                    <span className="font-mono text-xl font-medium text-slate-400">
+                    <span className="font-mono text-xl font-medium text-brand-100">
                       · {TENANT.bed}
                     </span>
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                    <span className="rounded-sm border border-slate-700 bg-slate-800 px-2.5 py-0.5 font-mono text-slate-300">
+                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-brand-100">
+                    <span className="rounded-sm border border-white/20 bg-white/15 px-2.5 py-0.5 font-mono text-white">
                       {TENANT.floor}
                     </span>
-                    <span className="rounded-sm border border-slate-700 bg-slate-800 px-2.5 py-0.5 font-mono text-slate-300">
+                    <span className="rounded-sm border border-white/20 bg-white/15 px-2.5 py-0.5 font-mono text-white">
                       Phòng {TENANT.gender}
                     </span>
                       Chưa có số liệu giường

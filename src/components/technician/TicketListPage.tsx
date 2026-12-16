@@ -101,7 +101,7 @@ export function TicketListPage({
               className={`h-8 rounded-sm border px-1 text-xs font-semibold active:translate-y-[1px] ${
                 prio === item
                   ? item === "Tất cả"
-                    ? "border-slate-900 bg-slate-900 text-white"
+                    ? "border-brand-600 bg-brand-600 text-white"
                     : prioChip[item]
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
               }`}

@@ -93,17 +93,17 @@ export function TechnicianApp({
           />
         ) : (
           <>
-            <header className="bg-slate-900 px-4 pb-12 pt-4 text-white">
+            <header className="bg-gradient-to-br from-brand-600 to-brand-700 px-4 pb-12 pt-4 text-white">
               <div className="flex items-center gap-2">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-sm bg-white/10 text-xs font-semibold ring-1 ring-white/20">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-sm bg-white/15 text-xs font-semibold ring-1 ring-white/25">
                     {initials}
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate font-heading text-sm font-bold">
                       {profile.name}
                     </span>
-                    <span className="block truncate font-mono text-[11px] text-slate-400">
+                    <span className="block truncate font-mono text-[11px] text-brand-100">
                       Kỹ thuật viên
                     </span>
                   </span>
@@ -124,7 +124,7 @@ export function TechnicianApp({
               <h1 className="mt-4 font-heading text-xl font-bold tracking-tight">
                 Công việc hôm nay
               </h1>
-              <p className="mt-0.5 text-xs text-slate-400">
+              <p className="mt-0.5 text-xs text-brand-100">
                 {staffId ? "Các phiếu hiện được giao cho bạn." : "Không xác định được kỹ thuật viên."}
               </p>
             </header>

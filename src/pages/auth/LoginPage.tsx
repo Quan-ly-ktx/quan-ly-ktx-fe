@@ -125,29 +125,29 @@ export function LoginPage({
 
   return (
     <main className="grid min-h-[100dvh] bg-white lg:grid-cols-2">
-      <section className="relative hidden overflow-hidden bg-slate-900 p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-16">
+      <section className="relative hidden overflow-hidden bg-gradient-to-br from-brand-600 to-brand-700 p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-16">
         <div className="relative z-10 flex items-center gap-3">
-          <div className="grid size-10 place-items-center rounded-sm bg-brand-500 text-white">
+          <div className="grid size-10 place-items-center rounded-sm bg-white/15 text-white ring-1 ring-white/25">
             <Icon name="building" className="size-5" />
           </div>
           <div>
             <div className="font-heading text-lg font-bold tracking-tight">
               KTX Hub
             </div>
-            <div className="font-mono text-xs text-slate-400">
+            <div className="font-mono text-xs text-brand-100">
               Rental Property Management
             </div>
           </div>
         </div>
         <div className="relative z-10 max-w-xl">
-          <div className="mb-6 inline-flex items-center gap-2 rounded-sm border border-slate-700 bg-slate-800 px-2.5 py-1 font-mono text-xs text-slate-300">
-            <Icon name="activity" className="size-3.5 text-brand-500" />
+          <div className="mb-6 inline-flex items-center gap-2 rounded-sm border border-white/20 bg-white/10 px-2.5 py-1 font-mono text-xs text-white">
+            <Icon name="activity" className="size-3.5 text-brand-100" />
             Hệ thống vận hành 99,8%
           </div>
           <h1 className="font-heading text-3xl font-bold leading-tight tracking-tight text-white xl:text-4xl">
             Quản lý nhà cho thuê thông minh, tinh gọn và minh bạch.
           </h1>
-          <p className="mt-4 max-w-lg text-sm leading-6 text-slate-400">
+          <p className="mt-4 max-w-lg text-sm leading-6 text-brand-100">
             Từ từng vị trí phòng, hợp đồng đến tiếp nhận sự cố kỹ thuật, tất cả
             được quản lý tập trung trên một giao diện thống nhất.
           </p>
@@ -158,18 +158,18 @@ export function LoginPage({
               ["100%", "Hồ sơ tập trung"],
             ].map(([value, label]) => (
               <div
-                className="rounded-sm border border-slate-700/60 bg-slate-800/60 p-3.5"
+                className="rounded-sm border border-white/20 bg-white/10 p-3.5"
                 key={label}
               >
                 <div className="font-mono text-2xl font-bold text-white">
                   {value}
                 </div>
-                <div className="mt-1 text-xs text-slate-400">{label}</div>
+                <div className="mt-1 text-xs text-brand-100">{label}</div>
               </div>
             ))}
           </div>
         </div>
-        <div className="relative z-10 flex items-center gap-2 font-mono text-xs text-slate-400">
+        <div className="relative z-10 flex items-center gap-2 font-mono text-xs text-brand-100">
           <Icon name="settings" className="size-3.5" />
           Nền tảng vận hành dành cho quản lý nhà cho thuê
         </div>
