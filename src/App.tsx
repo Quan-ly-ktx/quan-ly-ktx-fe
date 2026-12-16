@@ -358,6 +358,7 @@ export default function App() {
         onLogout={handleLogout}
         showToast={showToast}
         invoices={invoices}
+        tickets={tickets}
         tenants={tenants}
         rooms={roomMatrix}
       >

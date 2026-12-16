@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { AdminSidebar } from "./AdminSidebar.tsx";
 import { AdminHeader } from "./AdminHeader.tsx";
 import { ChangePasswordModal } from "../common/index.ts";
-import type { Invoice } from "../../types/index.ts";
+import type { Invoice, Ticket } from "../../types/index.ts";
 import type { TenantRecord } from "../../types/tenant.ts";
 import type { RoomRecord } from "../../types/room.ts";
 
@@ -12,6 +12,7 @@ export function AdminShell({
   onLogout,
   showToast,
   invoices,
+  tickets,
   tenants,
   rooms,
   children,
@@ -21,6 +22,7 @@ export function AdminShell({
   onLogout: () => void;
   showToast: (msg: string) => void;
   invoices?: Invoice[];
+  tickets?: Ticket[];
   tenants?: TenantRecord[];
   rooms?: RoomRecord[];
   children: ReactNode;
@@ -28,6 +30,11 @@ export function AdminShell({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCompact, setSidebarCompact] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+
+  const sidebarBadges: Record<string, number> = {
+    "Hóa đơn": (invoices ?? []).filter((inv) => inv.status !== "Đã thu").length,
+    "Sự cố & kỷ luật": (tickets ?? []).filter((t) => t.status !== "Hoàn thành").length,
+  };
 
   return (
     <div className="min-h-[100dvh] bg-slate-50 text-slate-900">
@@ -41,6 +48,7 @@ export function AdminShell({
         onClose={() => setSidebarOpen(false)}
         compact={sidebarCompact}
         onToggleCompact={() => setSidebarCompact(!sidebarCompact)}
+        badges={sidebarBadges}
       />
 
       <div

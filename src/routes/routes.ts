@@ -26,9 +26,9 @@ export const navGroups: NavGroup[] = [
       { label: "Người thuê", icon: "tenants" },
       { label: "Phương tiện", icon: "clipboard" },
       { label: "Hợp đồng", icon: "contract" },
-      { label: "Hóa đơn", icon: "invoice", badge: "12" },
+      { label: "Hóa đơn", icon: "invoice" },
       { label: "Tài chính", icon: "wallet" },
-      { label: "Sự cố & kỷ luật", icon: "tools", badge: "4" },
+      { label: "Sự cố & kỷ luật", icon: "tools" },
     ],
   },
   {

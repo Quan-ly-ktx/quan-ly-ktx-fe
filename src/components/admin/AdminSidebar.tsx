@@ -15,9 +15,9 @@ export const navGroups = [
       { label: "Người thuê", icon: "tenants" as IconName },
       { label: "Phương tiện", icon: "clipboard" as IconName },
       { label: "Hợp đồng", icon: "contract" as IconName },
-      { label: "Hóa đơn", icon: "invoice" as IconName, badge: "12" },
+      { label: "Hóa đơn", icon: "invoice" as IconName },
       { label: "Tài chính", icon: "wallet" as IconName },
-      { label: "Sự cố & kỷ luật", icon: "tools" as IconName, badge: "4" },
+      { label: "Sự cố & kỷ luật", icon: "tools" as IconName },
     ],
   },
   {
@@ -35,6 +35,7 @@ export function AdminSidebar({
   onClose,
   compact,
   onToggleCompact,
+  badges = {},
 }: {
   activeNav: string;
   onNavigate: (label: string) => void;
@@ -42,6 +43,7 @@ export function AdminSidebar({
   onClose: () => void;
   compact: boolean;
   onToggleCompact: () => void;
+  badges?: Record<string, number>;
 }) {
   return (
     <>
@@ -108,6 +110,7 @@ export function AdminSidebar({
               <div className="space-y-1">
                 {group.items.map((item) => {
                   const active = item.label === activeNav;
+                  const badgeCount = badges[item.label] ?? 0;
                   return (
                     <Button
                       key={item.label}
@@ -132,7 +135,7 @@ export function AdminSidebar({
                       >
                         {item.label}
                       </span>
-                      {item.badge && (
+                      {badgeCount > 0 && (
                         <span
                           className={`rounded-sm px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
                             active
@@ -140,7 +143,7 @@ export function AdminSidebar({
                               : "bg-slate-100 text-slate-600"
                           } ${compact ? "lg:hidden" : ""}`}
                         >
-                          {item.badge}
+                          {badgeCount}
                         </span>
                       )}
                     </Button>
