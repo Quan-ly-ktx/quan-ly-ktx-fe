@@ -113,10 +113,10 @@ export const roomApi = {
       .then((res) => unwrapList<RoomSummaryResponse>(res.data));
   },
 
-  getArchivedRooms: (params?: { floor?: number; gender?: RoomGender; search?: string }): Promise<RoomSummaryResponse[]> => {
+  getArchivedRooms: (params?: { floor?: number; gender?: RoomGender; search?: string }): Promise<RoomRecord[]> => {
     return apiClient
       .get("/admin/rooms/archived", { params })
-      .then((res) => unwrapList<RoomSummaryResponse>(res.data));
+      .then((res) => unwrapList<Record<string, unknown>>(res.data).map(mapRoomRecord));
   },
 
   getRoom: (id: string): Promise<RoomRecord> => {

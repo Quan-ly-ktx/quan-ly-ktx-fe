@@ -49,7 +49,7 @@ export function AddEditRoomModal({
   activeRooms,
   availableFloors,
   onSave,
-  contracts: propsContracts,
+  contracts = [],
   showToast,
 }: {
   open: boolean;
