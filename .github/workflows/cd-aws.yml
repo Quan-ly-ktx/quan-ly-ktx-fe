@@ -53,6 +53,7 @@ jobs:
           VITE_APP_ENV=production
           VITE_BASE_PATH=/dorm/
           VITE_API_URL=/dorm
+          VITE_USE_MOCK=false
           EOF
             chmod 600 .env.production
           }

@@ -5,6 +5,16 @@ import type { Invoice } from "../../types/invoice.ts";
 import type { ContractRecord, TenantRecord, VehicleChangeRequest } from "../../types/tenant.ts";
 import { invoicesForTenant } from "../../utils/invoiceOwnership.ts";
 import { env } from "../../config/env.ts";
+import {
+  useMarkAllNotificationsAsRead,
+  useMarkNotificationAsRead,
+  useTenantNotifications,
+  useUnreadNotificationCount,
+} from "../../services/api/notificationService.ts";
+import { useTenantViolations } from "../../services/api/violationService.ts";
+import { useMyVehicles } from "../../services/api/vehicleService.ts";
+import { toUiTenantNotification } from "../../utils/notificationMapper.ts";
+import { toPersonalViolation } from "../../utils/violationMapper.ts";
 
 // Mock incident functions (only used when USE_MOCK=true)
 const getIncidentNotifications = (_tenantId: string) => [] as any[];
@@ -78,13 +88,25 @@ export function TenantPortal({
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [, setIncidentVersion] = useState(0);
   useEffect(() => env.USE_MOCK ? subscribeIncidentStore(() => setIncidentVersion((version) => version + 1)) : undefined, []);
-  const notifications: TenantNotification[] = env.USE_MOCK && tenant.id ? getIncidentNotifications(tenant.id) : [];
-  const violations: PersonalViolation[] = env.USE_MOCK && tenant.id ? getViolations(tenant.id).flatMap((item) => {
-    if (!["Về muộn", "Gây ồn", "Vệ sinh", "Khách ngoài", "Hút thuốc / cháy nổ", "Khác"].includes(item.type) ||
-        !["Nhắc nhở", "Cảnh cáo", "Phạt tiền"].includes(item.level)) return [];
-    return [{ ...item, type: item.type as PersonalViolation["type"], level: item.level as PersonalViolation["level"] }];
-  }) : [];
-  const unreadNoticesCount = notifications.filter((n) => !n.read).length;
+  const { data: apiNotificationsData } = useTenantNotifications(undefined, { enabled: !env.USE_MOCK });
+  const { data: apiUnreadCount } = useUnreadNotificationCount({ enabled: !env.USE_MOCK });
+  const { data: apiViolationsData } = useTenantViolations(undefined, { enabled: !env.USE_MOCK });
+  const markReadMutation = useMarkNotificationAsRead();
+  const markAllReadMutation = useMarkAllNotificationsAsRead();
+
+  const notifications: TenantNotification[] = env.USE_MOCK && tenant.id
+    ? getIncidentNotifications(tenant.id)
+    : (apiNotificationsData?.content ?? apiNotificationsData?.items ?? []).map(toUiTenantNotification);
+  const violations: PersonalViolation[] = env.USE_MOCK && tenant.id
+    ? getViolations(tenant.id).flatMap((item) => {
+        if (!["Về muộn", "Gây ồn", "Vệ sinh", "Khách ngoài", "Hút thuốc / cháy nổ", "Khác"].includes(item.type) ||
+            !["Nhắc nhở", "Cảnh cáo", "Phạt tiền"].includes(item.level)) return [];
+        return [{ ...item, type: item.type as PersonalViolation["type"], level: item.level as PersonalViolation["level"] }];
+      })
+    : (apiViolationsData?.content ?? apiViolationsData?.items ?? []).map(toPersonalViolation);
+  const unreadNoticesCount = env.USE_MOCK
+    ? notifications.filter((n) => !n.read).length
+    : (apiUnreadCount?.unreadCount ?? notifications.filter((n) => !n.read).length);
   const myDormInvoices = invoicesForTenant(externalInvoices ?? [], tenant.id, contracts ?? []);
   const invoices: (TenantInvoice & { paymentMethod?: string; proof?: Invoice["proof"] })[] =
     myDormInvoices
@@ -111,13 +133,8 @@ export function TenantPortal({
           };
         })
       : [];
-  const allVehicles = externalVehicles ?? [];
-  const myVehicles = allVehicles.filter((vehicle) => vehicle.tenantId === tenant.id);
-
-  const handleCreateVehicle = async (vehicle: TenantVehicle) => {
-    if (!onCreateVehicle) throw new Error("Chưa có nơi lưu phương tiện");
-    await onCreateVehicle(vehicle);
-  };
+  const { data: myVehiclesData = [] } = useMyVehicles();
+  const myVehicles: TenantVehicle[] = Array.isArray(myVehiclesData) ? myVehiclesData : [];
   const pendingDeposit = false;
   const submitProof = async (id: string, file: File) => {
     const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -419,9 +436,20 @@ export function TenantPortal({
           onClose={() => setNotificationsOpen(false)}
           notifications={notifications}
           violations={violations}
-          onMarkAllRead={() => {
+          onMarkRead={(id) => {
+            if (env.USE_MOCK) {
+              markIncidentNotificationRead();
+              return;
+            }
+            markReadMutation.mutate(id);
+          }}
+          onMarkAllRead={async () => {
             try {
-              notifications.filter((item) => !item.read).forEach((item) => markIncidentNotificationRead(item.id, tenant.id));
+              if (env.USE_MOCK) {
+                notifications.filter((item) => !item.read).forEach((item) => markIncidentNotificationRead(item.id, tenant.id));
+              } else {
+                await markAllReadMutation.mutateAsync();
+              }
               showToast("Đã đánh dấu tất cả thông báo là đã đọc");
             } catch (error) {
               showToast(error instanceof Error ? error.message : "Không thể cập nhật thông báo");

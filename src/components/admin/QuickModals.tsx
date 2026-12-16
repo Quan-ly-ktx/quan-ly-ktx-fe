@@ -10,8 +10,12 @@ import {
 } from "../common/index.ts";
 import { money } from "../../utils/formatters.ts";
 import type { Priority, Ticket, QuickKind } from "../../types/index.ts";
+import type { RoomRecord } from "../../types/room.ts";
 import type { TenantRecord } from "../../types/tenant.ts";
 import { useTechnicians } from "../../services/api/userService.ts";
+import { useCreateViolation } from "../../services/api/violationService.ts";
+import { toCreateViolationRequest } from "../../utils/violationMapper.ts";
+import { env } from "../../config/env.ts";
 export type { QuickKind };
 const inputCls =
   "focus-ring h-10 w-full rounded-sm border border-slate-200 bg-white px-3 text-sm outline-none focus:border-brand-500";
@@ -279,8 +283,17 @@ function ReceiptBody({ onClose, tenants }: { onClose: () => void; tenants: Tenan
   );
 }
 
-function ReportBody({ onClose, tenants }: { onClose: () => void; tenants: TenantRecord[] }) {
+function ReportBody({
+  onClose,
+  tenants,
+  managerStaffId = "mgr-1",
+}: {
+  onClose: () => void;
+  tenants: TenantRecord[];
+  managerStaffId?: string;
+}) {
   const tenantList = tenants;
+  const createViolation = useCreateViolation();
   const [who, setWho] = useState(tenantList[0]?.id ?? "");
   const [type, setType] = useState("Về muộn");
   const [level, setLevel] = useState("Nhắc nhở");
@@ -288,6 +301,7 @@ function ReportBody({ onClose, tenants }: { onClose: () => void; tenants: Tenant
   const [note, setNote] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [done, setDone] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : ""), [file]);
 
@@ -381,6 +395,11 @@ function ReportBody({ onClose, tenants }: { onClose: () => void; tenants: Tenant
           </Button>
         )}
       </div>
+      {submitError && (
+        <p className="rounded-sm bg-danger-50 px-3 py-2 text-xs text-danger-600">
+          {submitError}
+        </p>
+      )}
       <div className="flex justify-end gap-2">
         <Button label="Hủy" className={ghost} onClick={onClose}>
           Hủy bỏ
@@ -389,11 +408,34 @@ function ReportBody({ onClose, tenants }: { onClose: () => void; tenants: Tenant
           label="Lập biên bản"
           className={primary}
           disabled={
+            createViolation.isPending ||
             !type.trim() ||
             !level.trim() ||
             (level.trim().toLowerCase() === "phạt tiền" && Number(fine) <= 0)
           }
-          onClick={() => setDone(true)}
+          onClick={async () => {
+            setSubmitError("");
+            if (!env.USE_MOCK) {
+              try {
+                const isFine = level.trim().toLowerCase() === "phạt tiền";
+                await createViolation.mutateAsync(
+                  toCreateViolationRequest({
+                    tenantId: tenant.id,
+                    issuedByStaffId: managerStaffId,
+                    occurredOn: new Date().toISOString().slice(0, 10),
+                    type,
+                    level,
+                    fine: isFine ? Number(fine) : undefined,
+                    note,
+                  }),
+                );
+              } catch (err) {
+                setSubmitError(err instanceof Error ? err.message : "Không thể lập biên bản vi phạm.");
+                return;
+              }
+            }
+            setDone(true);
+          }}
         >
           Lập biên bản
         </Button>
@@ -421,6 +463,7 @@ export function QuickModals({
   onClose,
   tenants = [],
   rooms = [],
+  managerStaffId = "mgr-1",
 }: {
   kind: QuickKind;
   tickets: Ticket[];
@@ -428,6 +471,7 @@ export function QuickModals({
   onClose: () => void;
   tenants?: TenantRecord[];
   rooms?: RoomRecord[];
+  managerStaffId?: string;
 }) {
   return (
     <Modal
@@ -443,7 +487,9 @@ export function QuickModals({
         />
       )}
       {kind === "receipt" && <ReceiptBody onClose={onClose} />}
-      {kind === "report" && <ReportBody onClose={onClose} />}
+      {kind === "report" && (
+        <ReportBody onClose={onClose} tenants={tenants} managerStaffId={managerStaffId} />
+      )}
     </Modal>
   );
 }

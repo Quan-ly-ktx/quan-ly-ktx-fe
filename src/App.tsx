@@ -28,14 +28,32 @@ import type {
   VehicleChangeRequest,
 } from "./types/tenant.ts";
 import type { FacilityExpense, Invoice } from "./types/invoice.ts";
-import type { RoomRecord, BedStatus } from "./types/room.ts";
+import type { RoomRecord, BedStatus, RoomType, RoomGender } from "./types/room.ts";
 import { authApi } from "./services/api/authApi.ts";
-import { setTokens, clearTokens, getAccessToken, isTokenExpired } from "./services/api/tokens.ts";
+import { setTokens, clearTokens, getAccessToken, isTokenExpired, getRoleFromToken } from "./services/api/tokens.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useProfile } from "./services/api/authService.ts";
 import { useTenants } from "./services/api/userService.ts";
 import { useAdminVehicles } from "./services/api/vehicleService.ts";
 import { useRoomMatrix } from "./services/api/roomService.ts";
+import {
+  useAdminIncidents,
+  useTechnicianIncidents,
+  useTenantIncidents,
+} from "./services/api/incidentService.ts";
+import {
+  useAdminContracts,
+  useTenantMyContracts,
+} from "./services/api/contractService.ts";
+import { contractApi } from "./services/api/contractApi.ts";
+import { toUiContract } from "./utils/contractMapper.ts";
+import { incidentApi } from "./services/api/incidentApi.ts";
+import {
+  toApiIncidentPriority,
+  toCreateIncidentRequest,
+  toUiTicket,
+} from "./utils/incidentMapper.ts";
+import { env } from "./config/env.ts";
 
 const roleMap: Record<string, Role> = {
   MANAGER: "manager",
@@ -45,7 +63,11 @@ const roleMap: Record<string, Role> = {
 
 export default function App() {
   const queryClient = useQueryClient();
-  const [role, setRole] = useState<Role | null>(() => (getAccessToken() ? "manager" : null));
+  const [role, setRole] = useState<Role | null>(() => {
+    const token = getAccessToken();
+    if (!token || isTokenExpired(token)) return null;
+    return getRoleFromToken(token);
+  });
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
 
   const accessToken = getAccessToken();
@@ -56,13 +78,53 @@ export default function App() {
   const showToast = (message: string) => setToast(message);
   const closeToast = () => setToast(null);
 
-  const { data: tenants = [] } = useTenants(undefined, { enabled: hasValidToken });
-  const { data: roomMatrix = [] } = useRoomMatrix(undefined, { enabled: hasValidToken });
-  const [tickets] = useState<Ticket[]>([]);
-  const [contracts] = useState<ContractRecord[]>([]);
-  const [invoices] = useState<Invoice[]>([]);
-  const [expenses] = useState<FacilityExpense[]>([]);
-  const [vehicleChangeRequests] = useState<VehicleChangeRequest[]>([]);
+  const isManager = hasValidToken && role === "manager";
+  const isTechnician = hasValidToken && role === "technician";
+  const isTenant = hasValidToken && role === "tenant";
+  const { data: tenantsData } = useTenants(undefined, { enabled: isManager });
+  const { data: _vehicles = [] } = useAdminVehicles(undefined, { enabled: isManager });
+  const { data: roomMatrix = [] } = useRoomMatrix(undefined, { enabled: isManager });
+  const { data: adminIncidentsData } = useAdminIncidents(undefined, {
+    enabled: !env.USE_MOCK && isManager,
+  });
+  const { data: technicianIncidentsData } = useTechnicianIncidents(undefined, {
+    enabled: !env.USE_MOCK && isTechnician,
+  });
+  const { data: tenantIncidentsData } = useTenantIncidents(undefined, {
+    enabled: !env.USE_MOCK && isTenant,
+  });
+  const { data: adminContractsData } = useAdminContracts(undefined, {
+    enabled: !env.USE_MOCK && isManager,
+  });
+  const { data: tenantContractsData } = useTenantMyContracts({
+    enabled: !env.USE_MOCK && isTenant,
+  });
+
+  const tenants: TenantRecord[] = Array.isArray(tenantsData) ? tenantsData : [];
+
+  const invoices: Invoice[] = [];
+  const rawIncidentItems =
+    role === "manager"
+      ? (adminIncidentsData?.content ?? adminIncidentsData?.items ?? [])
+      : role === "technician"
+        ? (technicianIncidentsData?.content ?? technicianIncidentsData?.items ?? [])
+        : role === "tenant"
+          ? (tenantIncidentsData?.content ?? tenantIncidentsData?.items ?? [])
+          : [];
+  const tickets: Ticket[] = rawIncidentItems.map(toUiTicket);
+  const rawContractItems =
+    role === "manager"
+      ? (adminContractsData?.content ?? adminContractsData?.items ?? [])
+      : role === "tenant" && tenantContractsData
+        ? Array.isArray(tenantContractsData)
+          ? tenantContractsData
+          : "id" in tenantContractsData
+            ? [tenantContractsData]
+            : (tenantContractsData.content ?? tenantContractsData.items ?? [])
+        : [];
+  const contracts: ContractRecord[] = rawContractItems.map(toUiContract);
+  const expenses: FacilityExpense[] = [];
+  const vehicleChangeRequests: VehicleChangeRequest[] = [];
 
   const [activeNav, setActiveNav] = useState("Bảng điều khiển");
   const [quick, setQuick] = useState<QuickKind | null>(null);
@@ -73,12 +135,13 @@ export default function App() {
       const r = roleMap[profile.role] ?? "manager";
       setRole(r);
       setCurrentUser({
-        name: profile.email,
+        name: profile.tenantProfile?.fullName ?? profile.staffProfile?.fullName ?? profile.email,
         email: profile.email,
         role: r,
         userId: profile.id,
-        tenantId: profile.tenantId,
-        staffId: profile.staffId,
+        tenantId: profile.tenantProfile?.id,
+        staffId: profile.staffProfile?.id,
+        residentStatus: profile.tenantProfile?.residentStatus,
       });
     }
   }, [profile]);
@@ -91,17 +154,31 @@ export default function App() {
     const cred = roleOrCredentials;
     const res = await authApi.login(cred);
     setTokens(res.accessToken, res.refreshToken);
-    const r = roleMap[res.user.role] ?? "manager";
+
+    let profileData: Awaited<ReturnType<typeof authApi.getProfile>> | null = null;
+    try {
+      profileData = await authApi.getProfile();
+      queryClient.setQueryData(["profile"], profileData);
+    } catch {
+      queryClient.invalidateQueries({ queryKey: ["profile"] });
+    }
+
+    const effectiveRoleKey = profileData?.role ?? res.user.role;
+    const r = roleMap[effectiveRoleKey] ?? getRoleFromToken(res.accessToken) ?? "manager";
     setRole(r);
     setCurrentUser({
-      name: res.user.email,
-      email: res.user.email,
+      name:
+        profileData?.tenantProfile?.fullName ??
+        profileData?.staffProfile?.fullName ??
+        profileData?.email ??
+        res.user.email,
+      email: profileData?.email ?? res.user.email,
       role: r,
-      userId: res.user.id,
-      tenantId: res.user.tenantId,
-      staffId: res.user.staffId,
+      userId: profileData?.id ?? res.user.id,
+      tenantId: profileData?.tenantProfile?.id,
+      staffId: profileData?.staffProfile?.id,
+      residentStatus: profileData?.tenantProfile?.residentStatus,
     });
-    queryClient.invalidateQueries({ queryKey: ["profile"] });
   };
 
   const handleLogout = async () => {
@@ -127,8 +204,21 @@ export default function App() {
     const ticket = tickets.find((item) => item.id === id);
     if (!ticket || ticket.status === "Hoàn thành")
       throw new Error("Phiếu không còn có thể phân công");
-    // TODO: Replace with real API call when incident API is available
-    console.log("Assign ticket", { id, tech, priority, deadline, staffId: currentUser?.staffId });
+    if (!tech) throw new Error("Vui lòng chọn kỹ thuật viên");
+    if (!env.USE_MOCK) {
+      await incidentApi.assignIncident(id, {
+        assigneeStaffId: tech,
+        technicianId: tech,
+        priority: priority ? toApiIncidentPriority(priority) : undefined,
+        dueDate: deadline || undefined,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-incidents"] }),
+        queryClient.invalidateQueries({ queryKey: ["technician-incidents"] }),
+        queryClient.invalidateQueries({ queryKey: ["tenant-incidents"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] }),
+      ]);
+    }
   };
 
   const toastNode = toast ? <Toast message={toast} onClose={closeToast} /> : null;
@@ -143,9 +233,37 @@ export default function App() {
   }
 
   if (role === "tenant") {
-    const tenant = currentUser?.tenantId
+    const matchedTenant = currentUser?.tenantId
       ? tenants.find((item) => item.id === currentUser.tenantId)
       : undefined;
+    const activeTenantContract =
+      contracts.find((c) => c.status !== "Đã thanh lý") ?? contracts[0];
+    const tenant: TenantRecord | undefined =
+      matchedTenant ??
+      (profile?.tenantProfile
+        ? {
+            id: profile.tenantProfile.id,
+            userId: profile.id,
+            name: profile.tenantProfile.fullName,
+            email: profile.tenantProfile.email || profile.email,
+            phone: profile.tenantProfile.phone,
+            gender: profile.tenantProfile.gender === "FEMALE" ? "Nữ" : "Nam",
+            cccd: profile.tenantProfile.idCardNumber,
+            address: profile.tenantProfile.permanentAddress,
+            room: activeTenantContract?.room ?? "-",
+            bed: activeTenantContract?.bed ?? "-",
+            start: activeTenantContract?.startDate ?? "",
+            end: activeTenantContract?.endDate ?? "",
+            monthlyRent: activeTenantContract?.monthlyRent ?? 0,
+            deposit: activeTenantContract?.deposit ?? 0,
+            status:
+              profile.tenantProfile.residentStatus === "CHECKED_OUT"
+                ? "Đã trả phòng"
+                : "Đang thuê",
+            emergencyContactName: profile.tenantProfile.emergencyContactName,
+            emergencyContactPhone: profile.tenantProfile.emergencyContactPhone,
+          }
+        : undefined);
     if (!tenant) {
       return (
         <main>
@@ -171,8 +289,15 @@ export default function App() {
           }}
           vehicleChangeRequests={vehicleChangeRequests}
           onCreateTicket={async (t) => {
-            // TODO: Replace with real API call when incident API is available
-            console.log("Create ticket", t);
+            if (!env.USE_MOCK) {
+              const created = await incidentApi.createTenantIncident(toCreateIncidentRequest(t));
+              await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ["tenant-incidents"] }),
+                queryClient.invalidateQueries({ queryKey: ["admin-incidents"] }),
+                queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] }),
+              ]);
+              return toUiTicket(created);
+            }
             return t;
           }}
           onLogout={handleLogout}
@@ -194,8 +319,27 @@ export default function App() {
         <TechnicianApp
           onLogout={handleLogout}
           onUpdate={async (id, patch) => {
-            // TODO: Replace with real API call when incident API is available
-            console.log("Update ticket", { id, patch, staffId: currentUser?.staffId });
+            if (!env.USE_MOCK) {
+              if (patch.status === "Đang xử lý") {
+                await incidentApi.startIncident(id, { note: patch.resolution });
+              } else if (patch.status === "Hoàn thành") {
+                await incidentApi.completeIncident(id, {
+                  resolutionNote: patch.resolution ?? "Đã hoàn thành xử lý",
+                  completionImages: patch.completionPhoto ? [patch.completionPhoto] : undefined,
+                  parts: (patch.parts ?? []).map((p) => ({
+                    name: p.name,
+                    quantity: p.quantity,
+                    unitPrice: p.unitCost,
+                  })),
+                });
+              }
+              await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ["technician-incidents"] }),
+                queryClient.invalidateQueries({ queryKey: ["admin-incidents"] }),
+                queryClient.invalidateQueries({ queryKey: ["tenant-incidents"] }),
+                queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] }),
+              ]);
+            }
           }}
           showToast={showToast}
           tickets={tickets}
@@ -302,20 +446,37 @@ export default function App() {
             <ContractsPage
               contracts={contracts}
               onRenewContract={async (id: string, end: string) => {
-                // TODO: Replace with real API call
-                console.log("Renew contract", { id, end });
+                if (!env.USE_MOCK) {
+                  await contractApi.renewContract(id, end);
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["admin-contracts"] }),
+                    queryClient.invalidateQueries({ queryKey: ["tenant-my-contracts"] }),
+                  ]);
+                }
               }}
-              onCheckoutContract={async (id: string, status: "AVAILABLE" | "MAINTENANCE") => {
-                // TODO: Replace with real API call
-                console.log("Checkout contract", { id, status });
+              onCheckoutContract={async (id: string, _status: "AVAILABLE" | "MAINTENANCE") => {
+                if (!env.USE_MOCK) {
+                  await contractApi.terminateContract(id);
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["admin-contracts"] }),
+                    queryClient.invalidateQueries({ queryKey: ["tenant-my-contracts"] }),
+                    queryClient.invalidateQueries({ queryKey: ["room-matrix"] }),
+                    queryClient.invalidateQueries({ queryKey: ["tenants"] }),
+                    queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] }),
+                  ]);
+                }
               }}
               onAddContractDocuments={async (id: string, docs: ContractDocumentRecord[]) => {
-                // TODO: Replace with real API call
                 console.log("Add contract documents", { id, docs });
               }}
               onDeleteContractDocument={async (id: string, docId: string) => {
-                // TODO: Replace with real API call
-                console.log("Delete contract document", { id, docId });
+                if (!env.USE_MOCK) {
+                  await contractApi.deleteDocument(id, docId);
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["admin-contracts"] }),
+                    queryClient.invalidateQueries({ queryKey: ["tenant-my-contracts"] }),
+                  ]);
+                }
               }}
               showToast={showToast}
             />
@@ -376,6 +537,7 @@ export default function App() {
               tickets={tickets}
               tenants={tenants}
               onAssign={handleAssignTicket}
+              managerStaffId={currentUser?.staffId ?? "mgr-1"}
               showToast={showToast}
             />
           )}
@@ -397,6 +559,7 @@ export default function App() {
           onClose={() => setQuick(null)}
           tenants={tenants}
           rooms={roomMatrix}
+          managerStaffId={currentUser?.staffId ?? "mgr-1"}
         />
       )}
 

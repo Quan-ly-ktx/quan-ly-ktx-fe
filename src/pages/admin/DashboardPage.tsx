@@ -3,6 +3,8 @@ import { Button } from "../../components/common/index.ts";
 import type { Invoice, QuickKind, RoomRecord, TenantRecord, Ticket, ContractRecord } from "../../types/index.ts";
 import { DashboardKPIs } from "../../components/admin/DashboardKPIs.tsx";
 import { DashboardCharts } from "../../components/admin/DashboardCharts.tsx";
+import { useDashboardKpis } from "../../services/api/dashboardService.ts";
+import { env } from "../../config/env.ts";
 
 export function DashboardPage({
   invoices,
@@ -29,6 +31,7 @@ export function DashboardPage({
       month: "2-digit",
     }).format(new Date()),
   );
+  const { data: apiKpis } = useDashboardKpis(period, { enabled: !env.USE_MOCK });
 
   return (
     <>
@@ -56,6 +59,7 @@ export function DashboardPage({
         tickets={tickets}
         contracts={contracts}
         period={period}
+        apiKpis={apiKpis}
       />
       <DashboardCharts />
       <div className="mt-6 flex flex-wrap gap-3">

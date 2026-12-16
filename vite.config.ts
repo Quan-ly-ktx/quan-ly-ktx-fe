@@ -8,6 +8,7 @@ import { fileURLToPath, URL } from 'node:url'
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  const apiTarget = env.VITE_API_URL || env.VITE_PROXY_TARGET || 'http://localhost:8080'
 
   return {
     base: env.VITE_BASE_PATH || '/dorm/',
@@ -21,8 +22,13 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       proxy: {
+        '/dorm/api': {
+          target: apiTarget,
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/dorm/, ''),
+        },
         '/api': {
-          target: env.VITE_API_URL || env.VITE_PROXY_TARGET || 'http://localhost:8080',
+          target: apiTarget,
           changeOrigin: true,
         },
       },
@@ -31,7 +37,11 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       globals: true,
       setupFiles: './src/test/setup.ts',
+      include: [
+        'src/test/*Api.test.ts',
+        'src/test/authFlow.test.ts',
+        'src/test/uiIntegration.test.tsx',
+      ],
     },
   }
 })
-

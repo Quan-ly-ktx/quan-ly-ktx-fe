@@ -32,7 +32,7 @@ export function useLogout() {
       await authApi.logoutAll().catch(() => {});
       queryClient.clear();
       if (typeof window !== "undefined") {
-        window.location.href = "/login";
+        window.location.href = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/login`;
       }
     },
   });
