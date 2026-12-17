@@ -26,7 +26,7 @@ describe("incidentApi (aligned with KTX-55-56-58-59)", () => {
     vi.clearAllMocks();
   });
 
-  it("getTenantIncidents calls GET /tenant/incidents with params", async () => {
+  it("getTenantIncidents calls GET /tenant/tickets with params", async () => {
     const response: PaginatedIncidentResponse<IncidentTicket> = {
       content: [],
       totalElements: 0,
@@ -41,14 +41,15 @@ describe("incidentApi (aligned with KTX-55-56-58-59)", () => {
       status: "UNASSIGNED",
     });
 
-    expect(mockedApiClient.get).toHaveBeenCalledWith("/tenant/incidents", {
+    expect(mockedApiClient.get).toHaveBeenCalledWith("/tenant/tickets", {
       params: { page: 0, size: 10, status: "UNASSIGNED" },
     });
     expect(result).toEqual(response);
   });
 
-  it("createTenantIncident calls POST /tenant/incidents with payload", async () => {
+  it("createTenantIncident calls POST /tenant/tickets with multipart FormData", async () => {
     const payload: CreateIncidentRequest = {
+      roomId: "room-1",
       title: "Mất điện phòng A101",
       description: "Aptomat bị nhảy liên tục",
       category: "ELECTRIC",
@@ -64,7 +65,16 @@ describe("incidentApi (aligned with KTX-55-56-58-59)", () => {
 
     const result = await incidentApi.createTenantIncident(payload);
 
-    expect(mockedApiClient.post).toHaveBeenCalledWith("/tenant/incidents", payload);
+    expect(mockedApiClient.post).toHaveBeenCalledWith(
+      "/tenant/tickets",
+      expect.any(FormData),
+      { headers: { "Content-Type": "multipart/form-data" } },
+    );
+    const sentFormData = mockedApiClient.post.mock.calls[0][1] as FormData;
+    expect(sentFormData.get("roomId")).toBe("room-1");
+    expect(sentFormData.get("title")).toBe("Mất điện phòng A101");
+    expect(sentFormData.get("category")).toBe("ELECTRIC");
+    expect(sentFormData.get("priority")).toBe("URGENT");
     expect(result).toEqual(created);
   });
 
@@ -129,13 +139,13 @@ describe("incidentApi (aligned with KTX-55-56-58-59)", () => {
 
     const result = await incidentApi.getTechnicianIncidents({ status: "ASSIGNED" });
 
-    expect(mockedApiClient.get).toHaveBeenCalledWith("/technician/incidents", {
+    expect(mockedApiClient.get).toHaveBeenCalledWith("/technician/tickets", {
       params: { status: "ASSIGNED" },
     });
     expect(result).toEqual(response);
   });
 
-  it("startIncident calls PATCH /technician/incidents/:id/start", async () => {
+  it("startIncident calls PATCH /technician/tickets/:id/start", async () => {
     const updated: IncidentTicket = {
       id: "inc-1",
       title: "Sửa ổ cắm",
@@ -149,7 +159,7 @@ describe("incidentApi (aligned with KTX-55-56-58-59)", () => {
     const result = await incidentApi.startIncident("inc-1", { note: "Đang kiểm tra" });
 
     expect(mockedApiClient.patch).toHaveBeenCalledWith(
-      "/technician/incidents/inc-1/start",
+      "/technician/tickets/inc-1/start",
       { note: "Đang kiểm tra" },
     );
     expect(result.status).toBe("IN_PROGRESS");
@@ -167,8 +177,8 @@ describe("incidentApi (aligned with KTX-55-56-58-59)", () => {
     const result = await incidentApi.completeIncident("inc-1", payload);
 
     expect(mockedApiClient.patch).toHaveBeenCalledWith(
-      "/technician/incidents/inc-1/complete",
-      { ...payload, parts: [], totalPartsCost: 0 },
+      "/technician/tickets/inc-1/complete",
+      { ...payload, resolutionNotes: payload.resolutionNote, parts: [], totalPartsCost: 0 },
     );
     expect(result.totalPartsCost).toBe(0);
   });

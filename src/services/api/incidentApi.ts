@@ -115,6 +115,7 @@ export interface CreateIncidentRequest {
   priority?: IncidentPriority;
   suggestedPriority?: IncidentPriority;
   deadlineAt?: string;
+  reportImage?: File;
   reportImageFileKey?: string;
   attachments?: string[];
 }
@@ -166,7 +167,7 @@ export const incidentApi = {
     params?: TenantIncidentQueryParams,
   ): Promise<PaginatedIncidentResponse<IncidentTicket>> => {
     return apiClient
-      .get<PaginatedIncidentResponse<IncidentTicket>>("/tenant/incidents", { params })
+      .get<PaginatedIncidentResponse<IncidentTicket>>("/tenant/tickets", { params })
       .then((res) => res.data)
       .catch((err: unknown) => {
         if (axios.isAxiosError(err) && err.response?.status === 404) {
@@ -176,9 +177,29 @@ export const incidentApi = {
       });
   },
 
-  createTenantIncident: (payload: CreateIncidentRequest): Promise<IncidentTicket> => {
+  getTenantTicketById: (id: string): Promise<IncidentTicket> => {
     return apiClient
-      .post<IncidentTicket>("/tenant/incidents", payload)
+      .get<IncidentTicket>(`/tenant/tickets/${encodeURIComponent(id)}`)
+      .then((res) => res.data);
+  },
+
+  createTenantIncident: (payload: CreateIncidentRequest): Promise<IncidentTicket> => {
+    const formData = new FormData();
+    if (payload.roomId) formData.append("roomId", payload.roomId);
+    if (payload.bedId) formData.append("bedId", payload.bedId);
+    formData.append("title", payload.title);
+    formData.append("description", payload.description);
+    formData.append("category", payload.category);
+    if (payload.priority) formData.append("priority", payload.priority);
+    if (payload.reportImage instanceof File) {
+      formData.append("reportImage", payload.reportImage);
+    } else if (payload.reportImageFileKey) {
+      formData.append("reportImageFileKey", payload.reportImageFileKey);
+    }
+    return apiClient
+      .post<IncidentTicket>("/tenant/tickets", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
       .then((res) => res.data);
   },
 
@@ -255,7 +276,7 @@ export const incidentApi = {
     params?: TechnicianIncidentQueryParams,
   ): Promise<PaginatedIncidentResponse<IncidentTicket>> => {
     return apiClient
-      .get<PaginatedIncidentResponse<IncidentTicket>>("/technician/incidents", { params })
+      .get<PaginatedIncidentResponse<IncidentTicket>>("/technician/tickets", { params })
       .then((res) => res.data)
       .catch((err: unknown) => {
         if (axios.isAxiosError(err) && err.response?.status === 404) {
@@ -265,12 +286,18 @@ export const incidentApi = {
       });
   },
 
+  getTechnicianTicketById: (id: string): Promise<IncidentTicket> => {
+    return apiClient
+      .get<IncidentTicket>(`/technician/tickets/${encodeURIComponent(id)}`)
+      .then((res) => res.data);
+  },
+
   startIncident: (
     id: string,
     payload?: StartIncidentRequest,
   ): Promise<IncidentTicket> => {
     return apiClient
-      .patch<IncidentTicket>(`/technician/incidents/${encodeURIComponent(id)}/start`, payload ?? {})
+      .patch<IncidentTicket>(`/technician/tickets/${encodeURIComponent(id)}/start`, payload ?? {})
       .then((res) => res.data);
   },
 
@@ -281,8 +308,9 @@ export const incidentApi = {
     const normalizedParts = payload.parts ?? [];
     const totalPartsCost = calculateIncidentPartsTotal(normalizedParts);
     return apiClient
-      .patch<IncidentTicket>(`/technician/incidents/${encodeURIComponent(id)}/complete`, {
+      .patch<IncidentTicket>(`/technician/tickets/${encodeURIComponent(id)}/complete`, {
         ...payload,
+        resolutionNotes: payload.resolutionNote,
         parts: normalizedParts,
         totalPartsCost,
       })

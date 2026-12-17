@@ -54,7 +54,9 @@ export function TechnicianApp({
     .join("")
     .toUpperCase();
   const unread = notices.filter((n) => n.unread).length;
-  const assignedTickets = staffId ? tickets.filter((ticket) => ticket.assigneeStaffId === staffId) : [];
+  const assignedTickets = staffId
+    ? tickets.filter((ticket) => !ticket.assigneeStaffId || ticket.assigneeStaffId === staffId)
+    : tickets;
   const selected = assignedTickets.find((ticket) => ticket.id === selectedId) ?? null;
 
   return (

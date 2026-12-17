@@ -99,7 +99,13 @@ export function toUiTicket(dto: IncidentTicket): Ticket {
   };
 }
 
-export function toCreateIncidentRequest(ticket: Ticket): CreateIncidentRequest {
+export function toCreateIncidentRequest(
+  ticket: Ticket & { reportImageFile?: File },
+): CreateIncidentRequest {
+  const safeFileKey =
+    ticket.scenePhoto && !ticket.scenePhoto.startsWith("data:")
+      ? ticket.scenePhoto
+      : undefined;
   return {
     roomId: ticket.roomId || undefined,
     bedId: ticket.bedId || undefined,
@@ -110,7 +116,8 @@ export function toCreateIncidentRequest(ticket: Ticket): CreateIncidentRequest {
     description: ticket.description,
     priority: toApiIncidentPriority(ticket.priority),
     suggestedPriority: toApiIncidentPriority(ticket.priority),
-    reportImageFileKey: ticket.scenePhoto,
-    attachments: ticket.scenePhoto ? [ticket.scenePhoto] : undefined,
+    reportImage: ticket.reportImageFile,
+    reportImageFileKey: safeFileKey,
+    attachments: safeFileKey ? [safeFileKey] : undefined,
   };
 }
