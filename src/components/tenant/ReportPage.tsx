@@ -25,7 +25,7 @@ export function ReportPage({
   bedId,
 }: {
   myTickets: Ticket[];
-  onCreate: (ticket: Ticket) => Promise<unknown>;
+  onCreate: (ticket: Ticket & { reportImageFile?: File }) => Promise<unknown>;
   showToast: (m: string) => void;
   tenantId?: string;
   resident?: boolean;
@@ -60,7 +60,7 @@ export function ReportPage({
         title: title.trim(), description: `${location}: ${description.trim()}`,
         category, priority, status: "Chưa phân công", reporter: TENANT.name,
         phone: TENANT.phone, createdAt: new Date().toISOString(), deadline: "",
-        hasPhoto: true, scenePhoto,
+        hasPhoto: true, scenePhoto, reportImageFile: photo,
       });
       setTitle(""); setDescription(""); setPhoto(null);
       showToast("Đã gửi phiếu báo hỏng.");
@@ -71,7 +71,9 @@ export function ReportPage({
     }
   };
 
-  const personalTickets = tenantId ? myTickets.filter((ticket) => ticket.reporterTenantId === tenantId) : [];
+  const personalTickets = tenantId
+    ? myTickets.filter((ticket) => !ticket.reporterTenantId || ticket.reporterTenantId === tenantId)
+    : [];
 
 
   return (
