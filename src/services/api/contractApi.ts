@@ -1,6 +1,11 @@
 import { apiClient } from "./client.ts";
 
-export type BackendContractStatus = "ACTIVE" | "EXPIRING_SOON" | "TERMINATED" | "EXPIRED";
+export type BackendContractStatus =
+  | "ACTIVE"
+  | "EXPIRING_SOON"
+  | "LIQUIDATED"
+  | "TERMINATED"
+  | "EXPIRED";
 export type ContractDocumentCategory =
   | "ORIGINAL_CONTRACT"
   | "RENEWAL_ANNEX"

@@ -8,6 +8,7 @@ import type { ContractRecord } from "../types/tenant.ts";
 const STATUS_FROM_API: Record<BackendContractStatus, ContractRecord["status"]> = {
   ACTIVE: "Hiệu lực",
   EXPIRING_SOON: "Sắp hết hạn",
+  LIQUIDATED: "Đã thanh lý",
   TERMINATED: "Đã thanh lý",
   EXPIRED: "Đã thanh lý",
 };
