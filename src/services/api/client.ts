@@ -74,6 +74,9 @@ apiClient.interceptors.request.use(
     if (accessToken && !isTokenExpired(accessToken)) {
       config.headers.Authorization = `Bearer ${accessToken}`;
     }
+    if (config.data instanceof FormData) {
+      delete config.headers["Content-Type"];
+    }
     return config;
   },
   (error) => Promise.reject(error)
@@ -139,12 +142,17 @@ apiClient.interceptors.response.use(
     }
 
     const serverData = error.response?.data as
-      | { message?: unknown; errors?: Record<string, string | string[]> }
+      | {
+          message?: unknown;
+          items?: Record<string, string | string[]>;
+          errors?: Record<string, string | string[]>;
+        }
       | undefined;
     if (serverData) {
       let fieldErr: string | undefined;
-      if (serverData.errors && typeof serverData.errors === "object") {
-        for (const val of Object.values(serverData.errors)) {
+      const errMap = serverData.items ?? serverData.errors;
+      if (errMap && typeof errMap === "object") {
+        for (const val of Object.values(errMap)) {
           if (typeof val === "string" && val.trim()) {
             fieldErr = val;
             break;
