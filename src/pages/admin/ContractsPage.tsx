@@ -26,6 +26,25 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function toIsoDate(value?: string): string {
+  if (!value) return "";
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const match = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (match) {
+    const [, dd, mm, yyyy] = match;
+    return `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
+  }
+  return "";
+}
+
+function nextDayIso(isoDate: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return "";
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  return next.toISOString().slice(0, 10);
+}
+
 function readFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -63,6 +82,8 @@ export function ContractsPage({
   const [previewDoc, setPreviewDoc] = useState<ContractDocumentRecord | null>(null);
 
   const selected = contracts.find((item) => item.id === selectedId);
+  const currentEndIso = toIsoDate(selected?.endDate);
+  const minRenewDate = currentEndIso ? nextDayIso(currentEndIso) : undefined;
 
   const perform = async (action: () => Promise<void>, successMessage: string) => {
     setBusy(true);
@@ -612,20 +633,29 @@ export function ContractsPage({
                     <div className="space-y-3">
                       <label className="block">
                         <span className="block text-xs font-semibold text-slate-700 mb-1">
-                          Ngày kết thúc kỳ hạn mới (Ngày cuối tháng)
+                          Ngày kết thúc kỳ hạn mới (sau {selected.endDate})
                         </span>
                         <input
                           type="date"
                           className={inputCls}
                           value={endDate}
-                          min={selected.endDate}
+                          min={minRenewDate}
                           onChange={(e) => setEndDate(e.target.value)}
                         />
                       </label>
                       <Button
                         disabled={busy || !endDate}
                         className="w-full h-9 rounded-sm bg-brand-500 text-xs font-semibold text-white hover:bg-brand-600 active:translate-y-[1px] disabled:bg-slate-200 disabled:text-slate-400"
-                        onClick={() => setConfirmRenewOpen(true)}
+                        onClick={() => {
+                          if (currentEndIso && endDate <= currentEndIso) {
+                            const msg = `Ngày gia hạn mới phải sau ngày kết thúc hiện tại (${selected.endDate}).`;
+                            setActionError(msg);
+                            showToast(msg);
+                            return;
+                          }
+                          setActionError("");
+                          setConfirmRenewOpen(true);
+                        }}
                       >
                         Tiến hành gia hạn hợp đồng
                       </Button>
