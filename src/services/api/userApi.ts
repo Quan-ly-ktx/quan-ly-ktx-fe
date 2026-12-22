@@ -37,7 +37,16 @@ function mapResidentStatus(val: unknown): TenantRecord["status"] {
   return "Đang thuê";
 }
 
+function toApiTenantGender(val: unknown): "MALE" | "FEMALE" | undefined {
+  if (val == null) return undefined;
+  const s = String(val).toUpperCase();
+  if (s === "FEMALE" || s === "NỮ" || s === "NU") return "FEMALE";
+  return "MALE";
+}
+
 function mapTenant(raw: Record<string, unknown>): TenantRecord {
+  const activeContract =
+    (raw.activeContract ?? raw.currentContract) as Record<string, unknown> | undefined;
   return {
     id: String(raw.id ?? ""),
     userId: String(raw.userId ?? ""),
@@ -47,12 +56,12 @@ function mapTenant(raw: Record<string, unknown>): TenantRecord {
     gender: mapTenantGender(raw.gender),
     cccd: String(raw.cccd ?? raw.idCardNumber ?? ""),
     address: String(raw.address ?? raw.permanentAddress ?? ""),
-    room: String(raw.room ?? raw.roomNumber ?? ""),
-    bed: String(raw.bed ?? raw.bedCode ?? ""),
-    start: String(raw.start ?? raw.contractStartDate ?? ""),
-    end: String(raw.end ?? raw.contractEndDate ?? ""),
-    monthlyRent: Number(raw.monthlyRent ?? 0),
-    deposit: Number(raw.deposit ?? raw.depositAmount ?? 0),
+    room: String(raw.room ?? raw.roomNumber ?? activeContract?.roomNumber ?? ""),
+    bed: String(raw.bed ?? raw.bedCode ?? activeContract?.bedCode ?? ""),
+    start: String(raw.start ?? raw.contractStartDate ?? activeContract?.startDate ?? ""),
+    end: String(raw.end ?? raw.contractEndDate ?? activeContract?.endDate ?? ""),
+    monthlyRent: Number(raw.monthlyRent ?? activeContract?.monthlyRent ?? 0),
+    deposit: Number(raw.deposit ?? raw.depositAmount ?? activeContract?.depositAmount ?? 0),
     status: mapResidentStatus(raw.status ?? raw.residentStatus),
     emergencyContactName:
       raw.emergencyContactName != null ? String(raw.emergencyContactName) : undefined,
@@ -134,8 +143,18 @@ export const userApi = {
   },
 
   updateTenant: (id: string, data: Partial<TenantRecord>): Promise<TenantRecord> => {
+    const payload = {
+      fullName: data.name?.trim(),
+      idCardNumber: data.cccd?.trim(),
+      gender: toApiTenantGender(data.gender),
+      email: data.email?.trim(),
+      phone: data.phone?.replace(/\s/g, ""),
+      permanentAddress: data.address?.trim(),
+      emergencyContactName: data.emergencyContactName?.trim(),
+      emergencyContactPhone: data.emergencyContactPhone?.replace(/\s/g, ""),
+    };
     return apiClient
-      .put(`/admin/tenants/${id}`, data)
+      .put(`/admin/tenants/${id}`, payload)
       .then((res) => mapTenant(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
