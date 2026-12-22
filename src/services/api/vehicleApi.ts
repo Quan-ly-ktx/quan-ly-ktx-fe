@@ -13,6 +13,7 @@ function mapVehicleType(val: unknown): TenantVehicle["type"] {
   switch (s.toUpperCase()) {
     case "SCOOTER":
       return "Xe tay ga";
+    case "MANUAL_MOTORCYCLE":
     case "MOTORCYCLE":
     case "MOTORBIKE":
       return "Xe số";
@@ -28,6 +29,36 @@ function mapVehicleType(val: unknown): TenantVehicle["type"] {
       return "Xe đạp điện";
     default:
       return (s || "Xe máy") as TenantVehicle["type"];
+  }
+}
+
+function toApiVehicleType(val: unknown): string {
+  const s = String(val ?? "").trim();
+  switch (s.toUpperCase()) {
+    case "SCOOTER":
+    case "XE TAY GA":
+      return "SCOOTER";
+    case "MANUAL_MOTORCYCLE":
+    case "MOTORCYCLE":
+    case "MOTORBIKE":
+    case "XE SỐ":
+    case "XE SO":
+    case "XE CÔN TAY":
+    case "XE MÁY":
+      return "MANUAL_MOTORCYCLE";
+    case "ELECTRIC_MOTORBIKE":
+    case "ELECTRIC_BIKE":
+    case "XE MÁY ĐIỆN":
+      return "ELECTRIC_MOTORBIKE";
+    case "ELECTRIC_BICYCLE":
+    case "XE ĐẠP ĐIỆN":
+      return "ELECTRIC_BICYCLE";
+    case "BICYCLE":
+    case "BIKE":
+    case "XE ĐẠP":
+      return "BICYCLE";
+    default:
+      return s || "SCOOTER";
   }
 }
 
@@ -157,23 +188,40 @@ export const vehicleApi = {
       .then((res) => unwrapList<Record<string, unknown>>(res.data).map(mapVehicle));
   },
 
-  registerVehicle: (data: {
-    tenantId: string;
-    vehicleType: string;
-    licensePlate?: string;
-    brand: string;
-    color: string;
-    registrationFront?: string;
-    registrationBack?: string;
-  }): Promise<TenantVehicle> => {
+  registerVehicle: (
+    data:
+      | FormData
+      | {
+          tenantId?: string;
+          vehicleType: string;
+          licensePlate?: string;
+          brand: string;
+          color: string;
+          frontImage?: File | string;
+          backImage?: File | string;
+          registrationFront?: File | string;
+          registrationBack?: File | string;
+        },
+  ): Promise<TenantVehicle> => {
     const formData = new FormData();
-    formData.append("tenantId", data.tenantId);
-    formData.append("vehicleType", data.vehicleType);
-    if (data.licensePlate) formData.append("licensePlate", data.licensePlate);
-    formData.append("brand", data.brand);
-    formData.append("color", data.color);
-    if (data.registrationFront) formData.append("registrationFront", data.registrationFront);
-    if (data.registrationBack) formData.append("registrationBack", data.registrationBack);
+    if (data instanceof FormData) {
+      data.forEach((value, key) => {
+        if (key === "vehicleType") {
+          formData.append(key, toApiVehicleType(value));
+        } else {
+          formData.append(key, value);
+        }
+      });
+    } else {
+      formData.append("vehicleType", toApiVehicleType(data.vehicleType));
+      if (data.licensePlate) formData.append("licensePlate", data.licensePlate);
+      formData.append("brand", data.brand);
+      formData.append("color", data.color);
+      const front = data.frontImage ?? data.registrationFront;
+      const back = data.backImage ?? data.registrationBack;
+      if (front) formData.append("frontImage", front);
+      if (back) formData.append("backImage", back);
+    }
 
     return apiClient
       .post("/tenant/vehicles", formData, {
@@ -189,23 +237,37 @@ export const vehicleApi = {
       .then((res) => unwrapList<Record<string, unknown>>(res.data).map(mapVehicleChangeRequest));
   },
 
-  createVehicleChangeRequest: (data: {
-    currentVehicleId: string;
-    proposedVehicleType: string;
-    proposedLicensePlate?: string;
-    proposedBrand: string;
-    proposedColor: string;
-    frontImage?: string;
-    backImage?: string;
-  }): Promise<VehicleChangeRequest> => {
+  createVehicleChangeRequest: (
+    data:
+      | FormData
+      | {
+          currentVehicleId: string;
+          proposedVehicleType: string;
+          proposedLicensePlate?: string;
+          proposedBrand: string;
+          proposedColor: string;
+          frontImage?: File | string;
+          backImage?: File | string;
+        },
+  ): Promise<VehicleChangeRequest> => {
     const formData = new FormData();
-    formData.append("currentVehicleId", data.currentVehicleId);
-    formData.append("proposedVehicleType", data.proposedVehicleType);
-    if (data.proposedLicensePlate) formData.append("proposedLicensePlate", data.proposedLicensePlate);
-    formData.append("proposedBrand", data.proposedBrand);
-    formData.append("proposedColor", data.proposedColor);
-    if (data.frontImage) formData.append("frontImage", data.frontImage);
-    if (data.backImage) formData.append("backImage", data.backImage);
+    if (data instanceof FormData) {
+      data.forEach((value, key) => {
+        if (key === "proposedVehicleType") {
+          formData.append(key, toApiVehicleType(value));
+        } else {
+          formData.append(key, value);
+        }
+      });
+    } else {
+      formData.append("currentVehicleId", data.currentVehicleId);
+      formData.append("proposedVehicleType", toApiVehicleType(data.proposedVehicleType));
+      if (data.proposedLicensePlate) formData.append("proposedLicensePlate", data.proposedLicensePlate);
+      formData.append("proposedBrand", data.proposedBrand);
+      formData.append("proposedColor", data.proposedColor);
+      if (data.frontImage) formData.append("frontImage", data.frontImage);
+      if (data.backImage) formData.append("backImage", data.backImage);
+    }
 
     return apiClient
       .post("/tenant/vehicle-change-requests", formData, {

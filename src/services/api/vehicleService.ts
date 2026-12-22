@@ -23,7 +23,7 @@ export function useRegisterVehicle() {
   const queryClient = useQueryClient();
 
   return useMutation<TenantVehicle, Error, FormData>({
-    mutationFn: (formData) => vehicleApi.registerVehicle(Object.fromEntries(formData) as any),
+    mutationFn: (formData) => vehicleApi.registerVehicle(formData),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["my-vehicle"] });
       queryClient.invalidateQueries({ queryKey: ["my-vehicles"] });
@@ -43,8 +43,7 @@ export function useCreateVehicleChangeRequest() {
   const queryClient = useQueryClient();
 
   return useMutation<VehicleChangeRequest, Error, FormData>({
-    mutationFn: (formData) =>
-      vehicleApi.createVehicleChangeRequest(Object.fromEntries(formData) as any),
+    mutationFn: (formData) => vehicleApi.createVehicleChangeRequest(formData),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["vehicle-change-requests"] });
     },
