@@ -503,6 +503,7 @@ export default function App() {
               invoices={invoices}
               tenants={tenants}
               managerStaffId={currentUser?.staffId ?? "mgr-1"}
+              managerName={currentUser?.name}
               onIssueInvoices={async (period: string) => {
                 // TODO: Replace with real API call
                 console.log("Issue invoices", period);
