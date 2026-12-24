@@ -70,6 +70,7 @@ export function AdminShell({
           invoices={invoices}
           tenants={tenants}
           rooms={rooms}
+          userName={userName}
         />
 
         <main className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 lg:py-8">

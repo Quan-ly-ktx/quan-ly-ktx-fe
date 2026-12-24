@@ -41,6 +41,7 @@ export function InvoicesPage({
   onConfirmInvoiceProof,
   onConfirmProof,
   managerStaffId,
+  managerName,
   tenants = [],
   onConfirmPayment,
   onIssueInvoices,
@@ -54,6 +55,7 @@ export function InvoicesPage({
   onConfirmProof?: (id: string, managerStaffId: string) => Promise<void>;
   onIssueInvoices?: (billingPeriod: string) => Promise<Invoice[]>;
   managerStaffId?: string;
+  managerName?: string;
   tenants?: TenantRecord[];
   onConfirmPayment: (invoiceId: string, manager: string) => Promise<Invoice>;
 }) {
@@ -522,7 +524,7 @@ export function InvoicesPage({
                 ["Người thuê", cashInvoice.tenant],
                 ["Số tiền nhận", money(totalInvoiceDue(cashInvoice))],
                 ["Phương thức", "Tiền mặt"],
-                ["Người xác nhận", "Thu Lan"],
+                ["Người xác nhận", managerName?.trim() || "Quản lý"],
               ].map(([label, value]) => (
                 <div
                   className="flex justify-between gap-4 px-4 py-3"

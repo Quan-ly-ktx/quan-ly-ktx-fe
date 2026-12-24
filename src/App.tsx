@@ -562,6 +562,7 @@ export default function App() {
               invoices={invoices}
               tenants={tenants}
               managerStaffId={currentUser?.staffId ?? "mgr-1"}
+              managerName={currentUser?.name}
               onIssueInvoices={async (period: string) => {
                 if (!env.USE_MOCK) {
                   const res = await invoiceApi.issueMonthlyBatch(period);
