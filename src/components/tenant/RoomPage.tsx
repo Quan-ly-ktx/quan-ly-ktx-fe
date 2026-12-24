@@ -2,6 +2,10 @@ import { useContext, useState } from "react";
 import { Button, Icon, Modal } from "../common/index.ts";
 import type { Ticket } from "../../types/incident.ts";
 import type { ContractRecord, TenantRecord } from "../../types/tenant.ts";
+import type { TenantRoomCardResponse } from "../../services/api/tenantPortalApi.ts";
+import { contractApi } from "../../services/api/contractApi.ts";
+import { env } from "../../config/env.ts";
+import { money } from "../../utils/formatters.ts";
 import {
   Card,
   TenantCtx,
@@ -12,6 +16,7 @@ import {
 export function RoomPage({
   tenant,
   contract,
+  roomCard,
   vehicles,
   roommates,
   myTickets,
@@ -21,9 +26,11 @@ export function RoomPage({
   pendingDeposit,
   onPay,
   onUpdateProfile,
+  showToast,
 }: {
   tenant: TenantRecord;
   contract?: ContractRecord;
+  roomCard?: TenantRoomCardResponse;
   vehicles: TenantVehicle[];
   roommates: { id: string; name: string; bed: string }[];
   myTickets: Ticket[];
@@ -33,19 +40,85 @@ export function RoomPage({
   pendingDeposit: boolean;
   onPay: () => void;
   onUpdateProfile?: (profile: { phone: string; address: string; emergencyContactName?: string; emergencyContactPhone?: string }) => Promise<void>;
+  showToast?: (message: string) => void;
 }) {
   const TENANT = useContext(TenantCtx);
   const [docsOpen, setDocsOpen] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null);
+  const currentRoom = roomCard?.currentRoom ?? null;
+  const debtSummary = roomCard?.debtSummary ?? null;
   const ownedContract = contract?.tenantId === tenant.id ? contract : undefined;
   const contractDocuments = ownedContract?.documents?.filter((doc) => doc.contractId === ownedContract.id) ?? [];
   const endParts = tenant.end.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   const endDate = endParts
     ? new Date(Number(endParts[3]), Number(endParts[2]) - 1, Number(endParts[1]))
-    : new Date(tenant.end);
-  const daysRemaining = Number.isNaN(endDate.getTime())
-    ? null
-    : Math.max(0, Math.ceil((endDate.getTime() - Date.now()) / 86400000));
+    : new Date(currentRoom?.effectiveEndDate ?? tenant.end);
+  const daysRemaining =
+    currentRoom?.remainingDays != null
+      ? Math.max(0, Number(currentRoom.remainingDays))
+      : Number.isNaN(endDate.getTime())
+        ? null
+        : Math.max(0, Math.ceil((endDate.getTime() - Date.now()) / 86400000));
+
+  const closePreview = () => {
+    if (previewObjectUrl) {
+      URL.revokeObjectURL(previewObjectUrl);
+      setPreviewObjectUrl(null);
+    }
+    setPreviewImage(null);
+  };
+
+  const openDocument = async (doc: (typeof contractDocuments)[number], download = false) => {
+    if (doc.content) {
+      if (download) {
+        const a = document.createElement("a");
+        a.href = doc.content;
+        a.download = doc.name;
+        a.click();
+      } else if (doc.type.startsWith("image/")) {
+        setPreviewImage(doc.content);
+      } else {
+        window.open(doc.content, "_blank", "noopener,noreferrer");
+      }
+      return;
+    }
+    if (!env.USE_MOCK && ownedContract) {
+      try {
+        const blob = await contractApi.getTenantDocumentContent(ownedContract.id, doc.id);
+        const url = URL.createObjectURL(blob);
+        if (download) {
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = doc.name;
+          a.click();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } else if (doc.type.startsWith("image/") || /\.(jpe?g|png|webp|gif)$/i.test(doc.name)) {
+          if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+          setPreviewObjectUrl(url);
+          setPreviewImage(url);
+        } else {
+          window.open(url, "_blank", "noopener,noreferrer");
+          window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }
+      } catch (err) {
+        showToast?.(err instanceof Error ? err.message : "Không thể mở tài liệu hợp đồng.");
+      }
+      return;
+    }
+    if (doc.url) {
+      if (download) {
+        const a = document.createElement("a");
+        a.href = doc.url;
+        a.download = doc.name;
+        a.click();
+      } else if (doc.type.startsWith("image/")) {
+        setPreviewImage(doc.url);
+      } else {
+        window.open(doc.url, "_blank", "noopener,noreferrer");
+      }
+    }
+  };
 
 
   const openTickets = myTickets.filter(
@@ -68,6 +141,33 @@ export function RoomPage({
           Thông tin phòng ở, bạn cùng phòng và hợp đồng của bạn.
         </p>
       </section>
+
+      {debtSummary && debtSummary.debtInvoiceCount > 0 && (
+        <div className="mb-6 flex flex-col gap-4 rounded-sm border border-warning-200 bg-warning-50 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3 text-sm text-slate-700">
+            <Icon
+              name="alert"
+              className="mt-0.5 size-4 shrink-0 text-warning-600"
+            />
+            <span className="text-xs leading-5">
+              <b className="font-semibold text-slate-900">
+                Bạn có {debtSummary.debtInvoiceCount} hóa đơn chưa thanh toán ({money(Number(debtSummary.debtAmount ?? 0))}).
+              </b>{" "}
+              {debtSummary.overdueInvoiceCount > 0
+                ? `Trong đó ${debtSummary.overdueInvoiceCount} hóa đơn quá hạn.`
+                : debtSummary.nearestDueDate
+                  ? `Hạn gần nhất: ${debtSummary.nearestDueDate}.`
+                  : ""}
+            </span>
+          </div>
+          <Button
+            className="h-10 shrink-0 rounded-sm bg-brand-500 px-4 text-xs font-semibold text-white hover:bg-brand-600 active:translate-y-[1px]"
+            onClick={onPay}
+          >
+            Xem & Thanh toán
+          </Button>
+        </div>
+      )}
 
       {pendingDeposit && (
         <div className="mb-6 flex flex-col gap-4 rounded-sm border border-warning-100 bg-warning-50 p-3.5 sm:flex-row sm:items-center sm:justify-between">
@@ -116,7 +216,11 @@ export function RoomPage({
                     <span className="rounded-sm border border-white/20 bg-white/15 px-2.5 py-0.5 font-mono text-white">
                       Phòng {TENANT.gender}
                     </span>
-                      Chưa có số liệu giường
+                    <span className="rounded-sm border border-white/20 bg-white/15 px-2.5 py-0.5 font-mono text-white">
+                      {currentRoom
+                        ? `${currentRoom.occupiedBeds}/${currentRoom.totalBeds} giường đang ở`
+                        : "Chưa có số liệu giường"}
+                    </span>
                   </div>
                 </div>
                 <span
@@ -133,10 +237,30 @@ export function RoomPage({
             <div className="p-8">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="font-heading text-lg font-bold text-slate-900">
-                  Sơ đồ giường trong phòng
+                  Thông tin thẻ phòng điện tử
                 </h2>
-                <p className="text-xs text-slate-500">Chưa có dữ liệu sơ đồ giường.</p>
+                <p className="font-mono text-xs text-slate-500">
+                  {currentRoom
+                    ? `${money(Number(currentRoom.effectiveMonthlyRent ?? 0))}/tháng`
+                    : "Chưa có dữ liệu sơ đồ giường."}
+                </p>
               </div>
+              {currentRoom && (
+                <div className="grid gap-3 sm:grid-cols-3 text-xs">
+                  <div className="rounded-sm border border-slate-200 bg-slate-50 p-3">
+                    <div className="text-slate-500">Giường của bạn</div>
+                    <div className="mt-1 font-mono text-base font-bold text-brand-700">{currentRoom.bedCode}</div>
+                  </div>
+                  <div className="rounded-sm border border-slate-200 bg-slate-50 p-3">
+                    <div className="text-slate-500">Số người trong phòng</div>
+                    <div className="mt-1 font-mono text-base font-bold text-slate-900">{currentRoom.occupiedBeds}/{currentRoom.totalBeds}</div>
+                  </div>
+                  <div className="rounded-sm border border-slate-200 bg-slate-50 p-3">
+                    <div className="text-slate-500">Thời hạn còn lại</div>
+                    <div className="mt-1 font-mono text-base font-bold text-slate-900">{Math.max(0, Number(currentRoom.remainingDays ?? 0))} ngày</div>
+                  </div>
+                </div>
+              )}
             </div>
           </article>
 
@@ -195,8 +319,8 @@ export function RoomPage({
             </div>
             <dl className="space-y-4 text-sm">
               {[
-                ["Mã hợp đồng", ownedContract?.id ?? "Chưa có thông tin", true],
-                ["Thời hạn", tenant.start && tenant.end ? `${tenant.start} – ${tenant.end}` : "Chưa có thông tin", false],
+                ["Mã hợp đồng", currentRoom?.contractCode ?? ownedContract?.contractCode ?? ownedContract?.id ?? "Chưa có thông tin", true],
+                ["Thời hạn", tenant.start && tenant.end ? `${tenant.start} – ${tenant.end}` : currentRoom ? `${currentRoom.startDate} – ${currentRoom.effectiveEndDate}` : "Chưa có thông tin", false],
                 ["Còn lại", daysRemaining === null ? "Chưa có thông tin" : `${daysRemaining} ngày`, false],
               ].map(([label, value, mono]) => (
                 <div
@@ -317,27 +441,19 @@ export function RoomPage({
                   <div className="flex items-center gap-1.5 shrink-0">
                     <Button
                       className="h-8 rounded-sm border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 active:translate-y-[1px]"
-                      disabled={!doc.content && !doc.url}
-                      onClick={() => {
-                        const source = doc.content || doc.url;
-                        if (!source) return;
-                        if (doc.type.startsWith("image/")) {
-                          setPreviewImage(source);
-                        } else {
-                          window.open(source, "_blank", "noopener,noreferrer");
-                        }
-                      }}
+                      disabled={!doc.content && !doc.url && env.USE_MOCK}
+                      onClick={() => void openDocument(doc, false)}
                     >
                       {doc.type.startsWith("image/") ? "Xem ảnh" : "Mở tệp"}
                     </Button>
-                    <a
-                      href={doc.content || doc.url}
-                      download={doc.name}
+                    <button
+                      type="button"
+                      onClick={() => void openDocument(doc, true)}
                       className="grid size-8 place-items-center rounded-sm border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
                       title="Tải tệp xuống"
                     >
                       <Icon name="file" className="size-3.5" />
-                    </a>
+                    </button>
                   </div>
                 </div>
               ))}
@@ -359,7 +475,7 @@ export function RoomPage({
         <Modal
           title="Xem ảnh tài liệu hợp đồng"
           description="Ảnh chụp trang hợp đồng giấy lưu trữ"
-          onClose={() => setPreviewImage(null)}
+          onClose={closePreview}
         >
           <div className="p-4 space-y-3">
             <div className="overflow-hidden rounded-sm border border-slate-200 bg-slate-950">
@@ -372,7 +488,7 @@ export function RoomPage({
             <div className="flex justify-end">
               <Button
                 className="h-9 rounded-sm border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                onClick={() => setPreviewImage(null)}
+                onClick={closePreview}
               >
                 Đóng ảnh
               </Button>

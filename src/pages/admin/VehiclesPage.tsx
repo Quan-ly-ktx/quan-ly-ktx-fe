@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Button, Drawer, Icon, Modal, PageHeader } from "../../components/common/index.ts";
+import { AuthBlobImage, Button, Drawer, Icon, Modal, PageHeader } from "../../components/common/index.ts";
 import {
   normalizeVehicleStatus,
   type TenantRecord,
@@ -7,6 +7,8 @@ import {
   type VehicleChangeRequest,
   type VehicleStatus,
 } from "../../types/tenant.ts";
+import { env } from "../../config/env.ts";
+import { vehicleApi } from "../../services/api/vehicleApi.ts";
 import { card, th, rowCls, inputCls, Badge, SearchBox, type Toast } from "./common.tsx";
 import { useAdminVehicles, useIssueVehicleCard, useRejectVehicle, useRevokeVehicleCard, useAdminVehicleChangeRequests, useApproveVehicleChangeRequest, useRejectVehicleChangeRequest } from "../../services/api/vehicleService.ts";
 
@@ -158,15 +160,25 @@ function VehicleDetail({
           </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          {[["Mặt trước", vehicle.registrationFront], ["Mặt sau", vehicle.registrationBack]].map(([side, image]) => (
+          {([
+            ["Mặt trước", "front", vehicle.registrationFront, vehicle.registrationFrontAvailable],
+            ["Mặt sau", "back", vehicle.registrationBack, vehicle.registrationBackAvailable],
+          ] as const).map(([label, side, image, available]) => (
             <div key={side}>
-              <p className="mb-2 text-sm font-semibold text-slate-700">{side}</p>
+              <p className="mb-2 text-sm font-semibold text-slate-700">{label}</p>
               <div className="grid aspect-[4/3] place-items-center overflow-hidden rounded-sm border border-slate-200 bg-slate-50">
-                {image ? (
-                  <img src={image} alt={`Giấy đăng ký ${side}`} className="h-full w-full object-contain" />
-                ) : (
-                  <p className="text-sm text-slate-400">Chưa có ảnh</p>
-                )}
+                <AuthBlobImage
+                  fallbackSrc={image}
+                  fetcher={
+                    !env.USE_MOCK && available
+                      ? () => vehicleApi.getAdminVehicleEvidence(vehicle.id, side)
+                      : null
+                  }
+                  depsKey={`admin-vehicle-evidence-${vehicle.id}-${side}`}
+                  alt={`Giấy đăng ký ${label}`}
+                  className="h-full w-full object-contain"
+                  emptyLabel="Chưa có ảnh"
+                />
               </div>
             </div>
           ))}
@@ -605,7 +617,9 @@ export function VehiclesPage({
                     current &&
                     current.type !== "Xe đạp" &&
                     current.type !== "Xe đạp điện" &&
-                    (!current.plate.trim() || !current.registrationFront || !current.registrationBack)
+                    (!current.plate.trim() ||
+                      !(current.registrationFront || current.registrationFrontAvailable) ||
+                      !(current.registrationBack || current.registrationBackAvailable))
                   ) {
                     showToast("Phương tiện cần biển số và ảnh giấy đăng ký hai mặt trước khi cấp thẻ.");
                     return;
@@ -771,31 +785,37 @@ export function VehiclesPage({
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <p className="text-[10px] text-slate-500 mb-1">Mặt trước</p>
-                      {viewingChangeRequest.newVehicle.registrationFront ? (
-                        <img
-                          src={viewingChangeRequest.newVehicle.registrationFront}
+                      <div className="flex h-24 w-full items-center justify-center overflow-hidden rounded-sm border border-slate-200 bg-white">
+                        <AuthBlobImage
+                          fallbackSrc={viewingChangeRequest.newVehicle.registrationFront}
+                          fetcher={
+                            !env.USE_MOCK && viewingChangeRequest.newVehicle.registrationFrontAvailable
+                              ? () => vehicleApi.getAdminChangeRequestEvidence(viewingChangeRequest.id, "front")
+                              : null
+                          }
+                          depsKey={`admin-vcr-evidence-${viewingChangeRequest.id}-front`}
                           alt="Mặt trước xe mới"
-                          className="h-24 w-full object-contain rounded-sm border border-slate-200 bg-white"
+                          className="h-full w-full object-contain"
+                          emptyLabel="Chưa có ảnh"
                         />
-                      ) : (
-                        <div className="h-24 rounded-sm border border-dashed border-slate-200 bg-white flex items-center justify-center text-[10px] text-slate-400">
-                          Chưa có ảnh
-                        </div>
-                      )}
+                      </div>
                     </div>
                     <div>
                       <p className="text-[10px] text-slate-500 mb-1">Mặt sau</p>
-                      {viewingChangeRequest.newVehicle.registrationBack ? (
-                        <img
-                          src={viewingChangeRequest.newVehicle.registrationBack}
+                      <div className="flex h-24 w-full items-center justify-center overflow-hidden rounded-sm border border-slate-200 bg-white">
+                        <AuthBlobImage
+                          fallbackSrc={viewingChangeRequest.newVehicle.registrationBack}
+                          fetcher={
+                            !env.USE_MOCK && viewingChangeRequest.newVehicle.registrationBackAvailable
+                              ? () => vehicleApi.getAdminChangeRequestEvidence(viewingChangeRequest.id, "back")
+                              : null
+                          }
+                          depsKey={`admin-vcr-evidence-${viewingChangeRequest.id}-back`}
                           alt="Mặt sau xe mới"
-                          className="h-24 w-full object-contain rounded-sm border border-slate-200 bg-white"
+                          className="h-full w-full object-contain"
+                          emptyLabel="Chưa có ảnh"
                         />
-                      ) : (
-                        <div className="h-24 rounded-sm border border-dashed border-slate-200 bg-white flex items-center justify-center text-[10px] text-slate-400">
-                          Chưa có ảnh
-                        </div>
-                      )}
+                      </div>
                     </div>
                   </div>
                 </div>
