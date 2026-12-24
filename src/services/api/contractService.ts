@@ -33,8 +33,16 @@ export function useAdminContract(id: string, options?: { enabled?: boolean }) {
 export function useTenantMyContracts(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ["tenant-my-contracts"],
-    queryFn: () => contractApi.getMyContracts(),
+    queryFn: () => contractApi.getMyContractHistory(),
     enabled: options?.enabled ?? true,
+  });
+}
+
+export function useTenantContract(id: string, options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: ["tenant-contract", id],
+    queryFn: () => contractApi.getMyContractById(id),
+    enabled: (options?.enabled ?? true) && !!id,
   });
 }
 
@@ -58,10 +66,18 @@ export function useRenewContract() {
 export function useTerminateContract() {
   const queryClient = useQueryClient();
 
-  return useMutation<ContractDetailResponse, Error, string>({
-    mutationFn: (id) => contractApi.terminateContract(id),
+  return useMutation<
+    ContractDetailResponse,
+    Error,
+    { id: string; bedStatusAfterCheckout?: "AVAILABLE" | "MAINTENANCE" } | string
+  >({
+    mutationFn: (arg) =>
+      typeof arg === "string"
+        ? contractApi.terminateContract(arg)
+        : contractApi.terminateContract(arg.id, arg.bedStatusAfterCheckout),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-contracts"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-contract"] });
       queryClient.invalidateQueries({ queryKey: ["tenant-my-contracts"] });
       queryClient.invalidateQueries({ queryKey: ["room-matrix"] });
       queryClient.invalidateQueries({ queryKey: ["tenants"] });
@@ -76,12 +92,13 @@ export function useUploadContractDocuments() {
   return useMutation<
     unknown,
     Error,
-    { id: string; category: ContractDocumentCategory; files: File[] }
+    { id: string; category: ContractDocumentCategory; files: File[]; renewalId?: string }
   >({
-    mutationFn: ({ id, category, files }) =>
-      contractApi.uploadDocuments(id, category, files),
+    mutationFn: ({ id, category, files, renewalId }) =>
+      contractApi.uploadDocuments(id, category, files, renewalId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-contracts"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-contract"] });
       queryClient.invalidateQueries({ queryKey: ["tenant-my-contracts"] });
     },
   });
@@ -94,6 +111,7 @@ export function useDeleteContractDocument() {
     mutationFn: ({ id, documentId }) => contractApi.deleteDocument(id, documentId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-contracts"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-contract"] });
       queryClient.invalidateQueries({ queryKey: ["tenant-my-contracts"] });
     },
   });

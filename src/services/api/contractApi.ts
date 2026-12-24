@@ -15,12 +15,24 @@ export type ContractDocumentCategory =
 export interface ContractDocumentResponse {
   id: string;
   contractId: string;
+  renewalId?: string | null;
   fileName: string;
   fileUrl: string;
   fileType: string;
   fileSize: number;
   documentCategory: ContractDocumentCategory;
   uploadedAt: string;
+}
+
+export interface ContractRenewalResponse {
+  id: string;
+  sequenceNo?: number;
+  signedOn?: string;
+  previousEndOn?: string;
+  effectiveFrom: string;
+  newEndOn: string;
+  monthlyRent: number;
+  createdAt?: string;
 }
 
 export interface ContractSummaryResponse {
@@ -43,8 +55,10 @@ export interface ContractSummaryResponse {
 export interface ContractDetailResponse extends ContractSummaryResponse {
   contractDocumentUrl?: string;
   signedAt?: string;
+  checkedOutAt?: string;
   createdAt?: string;
   documents?: ContractDocumentResponse[];
+  renewals?: ContractRenewalResponse[];
 }
 
 export interface PaginatedContractResponse<T> {
@@ -89,9 +103,15 @@ export const contractApi = {
       .then((res) => res.data);
   },
 
-  terminateContract: (id: string): Promise<ContractDetailResponse> => {
+  terminateContract: (
+    id: string,
+    bedStatusAfterCheckout: "AVAILABLE" | "MAINTENANCE" = "AVAILABLE",
+  ): Promise<ContractDetailResponse> => {
     return apiClient
-      .post<ContractDetailResponse>(`/admin/contracts/${encodeURIComponent(id)}/terminate`)
+      .post<ContractDetailResponse>(`/admin/contracts/${encodeURIComponent(id)}/terminate`, {
+        bedStatusAfterCheckout,
+        handoverConfirmed: true,
+      })
       .then((res) => res.data);
   },
 
@@ -99,15 +119,25 @@ export const contractApi = {
     id: string,
     category: ContractDocumentCategory,
     files: File[],
+    renewalId?: string,
   ): Promise<ContractDocumentResponse[]> => {
     const formData = new FormData();
     formData.append("category", category);
+    if (renewalId) formData.append("renewalId", renewalId);
     files.forEach((file) => formData.append("files", file));
     return apiClient
       .post<ContractDocumentResponse[]>(
         `/admin/contracts/${encodeURIComponent(id)}/documents`,
         formData,
-        { headers: { "Content-Type": "multipart/form-data" } },
+      )
+      .then((res) => res.data);
+  },
+
+  getAdminDocumentContent: (contractId: string, documentId: string): Promise<Blob> => {
+    return apiClient
+      .get<Blob>(
+        `/admin/contracts/${encodeURIComponent(contractId)}/documents/${encodeURIComponent(documentId)}/content`,
+        { responseType: "blob" },
       )
       .then((res) => res.data);
   },
@@ -120,10 +150,31 @@ export const contractApi = {
       .then(() => undefined);
   },
 
+  getMyContractHistory: (): Promise<ContractDetailResponse[]> => {
+    return apiClient
+      .get<ContractDetailResponse[]>("/tenant/contracts")
+      .then((res) => (Array.isArray(res.data) ? res.data : []));
+  },
+
   getMyContracts: (): Promise<ContractDetailResponse[] | PaginatedContractResponse<ContractDetailResponse>> => {
     return apiClient
       .get<ContractDetailResponse[] | PaginatedContractResponse<ContractDetailResponse>>(
         "/tenant/contracts/me",
+      )
+      .then((res) => res.data);
+  },
+
+  getMyContractById: (id: string): Promise<ContractDetailResponse> => {
+    return apiClient
+      .get<ContractDetailResponse>(`/tenant/contracts/${encodeURIComponent(id)}`)
+      .then((res) => res.data);
+  },
+
+  getTenantDocumentContent: (contractId: string, documentId: string): Promise<Blob> => {
+    return apiClient
+      .get<Blob>(
+        `/tenant/contracts/${encodeURIComponent(contractId)}/documents/${encodeURIComponent(documentId)}/content`,
+        { responseType: "blob" },
       )
       .then((res) => res.data);
   },

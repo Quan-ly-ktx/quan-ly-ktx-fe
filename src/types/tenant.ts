@@ -67,6 +67,8 @@ export type TenantVehicle = {
   cardCode?: string;
   registrationFront?: string;
   registrationBack?: string;
+  registrationFrontAvailable?: boolean;
+  registrationBackAvailable?: boolean;
   registeredAt?: string;
   rejectionReason?: string;
   rejectedAt?: string;
@@ -117,6 +119,8 @@ export type VehicleChangeRequest = {
     color: string;
     registrationFront?: string;
     registrationBack?: string;
+    registrationFrontAvailable?: boolean;
+    registrationBackAvailable?: boolean;
   };
   createdAt: string;
   status: VehicleChangeRequestStatus;
@@ -141,6 +145,7 @@ export type ContractDocumentRecord = {
 
 export type ContractRecord = {
   id: string;
+  contractCode?: string;
   tenantId: string;
   tenantName: string;
   room: string;

@@ -120,6 +120,8 @@ function mapVehicle(raw: Record<string, unknown>): TenantVehicle {
     cardCode: raw.cardCode != null ? String(raw.cardCode) : undefined,
     registrationFront: raw.registrationFront != null ? String(raw.registrationFront) : undefined,
     registrationBack: raw.registrationBack != null ? String(raw.registrationBack) : undefined,
+    registrationFrontAvailable: frontAvailable,
+    registrationBackAvailable: backAvailable,
     registeredAt:
       raw.registeredAt != null
         ? String(raw.registeredAt)
@@ -154,6 +156,8 @@ function mapVehicleChangeRequest(raw: Record<string, unknown>): VehicleChangeReq
       type: mapVehicleType(raw.proposedVehicleType),
       brand: String(raw.proposedBrand ?? ""),
       color: String(raw.proposedColor ?? ""),
+      registrationFrontAvailable: Boolean(raw.proposedFrontEvidenceAvailable),
+      registrationBackAvailable: Boolean(raw.proposedBackEvidenceAvailable),
     },
     createdAt: String(raw.createdAt ?? ""),
     status: (String(raw.status ?? "PENDING").toUpperCase() as VehicleChangeRequestStatus),
@@ -282,6 +286,22 @@ export const vehicleApi = {
       .then((res) => mapVehicleChangeRequest(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
+  getTenantVehicleEvidence: (vehicleId: string, side: "front" | "back"): Promise<Blob> => {
+    return apiClient
+      .get<Blob>(`/tenant/vehicles/${encodeURIComponent(vehicleId)}/evidence/${side}`, {
+        responseType: "blob",
+      })
+      .then((res) => res.data);
+  },
+
+  getTenantChangeRequestEvidence: (requestId: string, side: "front" | "back"): Promise<Blob> => {
+    return apiClient
+      .get<Blob>(`/tenant/vehicle-change-requests/${encodeURIComponent(requestId)}/evidence/${side}`, {
+        responseType: "blob",
+      })
+      .then((res) => res.data);
+  },
+
   // Admin vehicles
   getAdminVehicles: (params?: { search?: string; status?: VehicleStatus }): Promise<TenantVehicle[]> => {
     return apiClient
@@ -295,10 +315,32 @@ export const vehicleApi = {
       .then((res) => mapVehicle(unwrapSingle<Record<string, unknown>>(res.data)));
   },
 
-  createAdminVehicle: (tenantId: string, vehicleType: string, brand: string, color: string): Promise<TenantVehicle> => {
+  createAdminVehicle: (
+    tenantId: string,
+    vehicleType: string,
+    brand: string,
+    color: string,
+    options?: { licensePlate?: string; frontImage?: File; backImage?: File },
+  ): Promise<TenantVehicle> => {
+    const formData = new FormData();
+    formData.append("tenantId", tenantId);
+    formData.append("vehicleType", toApiVehicleType(vehicleType));
+    formData.append("brand", brand);
+    formData.append("color", color);
+    if (options?.licensePlate) formData.append("licensePlate", options.licensePlate);
+    if (options?.frontImage) formData.append("frontImage", options.frontImage);
+    if (options?.backImage) formData.append("backImage", options.backImage);
     return apiClient
-      .post("/admin/vehicles", { tenantId, vehicleType, brand, color })
+      .post("/admin/vehicles", formData)
       .then((res) => mapVehicle(unwrapSingle<Record<string, unknown>>(res.data)));
+  },
+
+  getAdminVehicleEvidence: (vehicleId: string, side: "front" | "back"): Promise<Blob> => {
+    return apiClient
+      .get<Blob>(`/admin/vehicles/${encodeURIComponent(vehicleId)}/evidence/${side}`, {
+        responseType: "blob",
+      })
+      .then((res) => res.data);
   },
 
   issueVehicleCard: (id: string, cardCode: string): Promise<TenantVehicle> => {
@@ -346,5 +388,13 @@ export const vehicleApi = {
     return apiClient
       .patch(`/admin/vehicle-change-requests/${id}/reject`, { reason })
       .then((res) => mapVehicleChangeRequest(unwrapSingle<Record<string, unknown>>(res.data)));
+  },
+
+  getAdminChangeRequestEvidence: (requestId: string, side: "front" | "back"): Promise<Blob> => {
+    return apiClient
+      .get<Blob>(`/admin/vehicle-change-requests/${encodeURIComponent(requestId)}/evidence/${side}`, {
+        responseType: "blob",
+      })
+      .then((res) => res.data);
   },
 };
