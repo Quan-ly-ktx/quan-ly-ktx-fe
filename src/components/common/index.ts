@@ -11,3 +11,4 @@ export * from "./PriorityTag.tsx";
 export * from "./ChangePasswordModal.tsx";
 export * from "./AccountMenu.tsx";
 export * from "./ViolationFields.tsx";
+export * from "./AuthBlobImage.tsx";
