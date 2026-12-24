@@ -11,6 +11,9 @@ import { violationApi } from "../services/api/violationApi";
 import { notificationApi } from "../services/api/notificationApi";
 import { dashboardApi } from "../services/api/dashboardApi";
 import { contractApi } from "../services/api/contractApi";
+import { invoiceApi } from "../services/api/invoiceApi";
+import { financialApi } from "../services/api/financialApi";
+import { tenantPortalApi } from "../services/api/tenantPortalApi";
 
 export const api = {
   auth: authApi,
@@ -22,4 +25,7 @@ export const api = {
   notification: notificationApi,
   dashboard: dashboardApi,
   contract: contractApi,
+  invoice: invoiceApi,
+  financial: financialApi,
+  tenantPortal: tenantPortalApi,
 };

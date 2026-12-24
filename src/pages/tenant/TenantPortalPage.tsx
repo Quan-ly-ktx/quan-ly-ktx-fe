@@ -13,6 +13,9 @@ import {
 } from "../../services/api/notificationService.ts";
 import { useTenantViolations } from "../../services/api/violationService.ts";
 import { useMyVehicles } from "../../services/api/vehicleService.ts";
+import { contractApi } from "../../services/api/contractApi.ts";
+import type { TenantRoomCardResponse } from "../../services/api/tenantPortalApi.ts";
+import type { VietQrInfo } from "../../types/invoice.ts";
 import { toUiTenantNotification } from "../../utils/notificationMapper.ts";
 import { toPersonalViolation } from "../../utils/violationMapper.ts";
 
@@ -46,6 +49,7 @@ export function TenantPortal({
   contracts,
   tickets,
   invoices: externalInvoices,
+  roomCard,
   onSubmitInvoiceProof,
   vehicleChangeRequests,
   onCreateTicket,
@@ -58,6 +62,7 @@ export function TenantPortal({
   contracts?: ContractRecord[];
   tickets: Ticket[];
   invoices?: Invoice[];
+  roomCard?: TenantRoomCardResponse;
   onSubmitInvoiceProof?: (id: string, tenantId: string, proof: NonNullable<Invoice["proof"]>) => Promise<void>;
   vehicleChangeRequests?: VehicleChangeRequest[];
   onCreateTicket: (ticket: Ticket) => Promise<Ticket>;
@@ -66,25 +71,37 @@ export function TenantPortal({
   showToast: (message: string) => void;
 }) {
   const activeContract = contracts?.find((item) => item.tenantId === tenant.id && item.status !== "Đã thanh lý");
+  const currentRoom = roomCard?.currentRoom ?? null;
   const TENANT: TenantInfo = {
     ...DEMO_TENANT,
-    name: tenant.name,
-    gender: tenant.gender,
+    name: roomCard?.fullName || tenant.name,
+    gender:
+      currentRoom?.genderPolicy === "FEMALE"
+        ? "Nữ"
+        : currentRoom?.genderPolicy === "MALE"
+          ? "Nam"
+          : tenant.gender,
     cccd: tenant.cccd,
     email: tenant.email,
     phone: tenant.phone,
     address: tenant.address,
-    room: tenant.room,
-    bed: tenant.bed,
-    initials: initialsOf(tenant.name),
-    floor: "Chưa có thông tin tầng",
-    contract: activeContract?.id ?? "Chưa có thông tin",
+    room: currentRoom?.roomNumber ?? tenant.room,
+    bed: currentRoom?.bedCode ?? tenant.bed,
+    initials: initialsOf(roomCard?.fullName || tenant.name),
+    floor: currentRoom?.floor != null ? `Tầng ${currentRoom.floor}` : "Chưa có thông tin tầng",
+    contract: currentRoom?.contractCode ?? activeContract?.contractCode ?? activeContract?.id ?? "Chưa có thông tin",
     deposit: tenant.deposit,
   };
-  const roommates = tenants
-    .filter((person) => tenant.status !== "Đã trả phòng" && Boolean(activeContract?.roomId) && person.id !== tenant.id && person.status !== "Đã trả phòng" && contracts?.some((item) => item.tenantId === person.id && item.status !== "Đã thanh lý" && item.roomId === activeContract?.roomId))
-    .map(({ id, name, bed }) => ({ id, name, bed }));
-  const isResident = tenant.status !== "Đã trả phòng";
+  const roommates = currentRoom
+    ? (currentRoom.roommates ?? []).map((mate, idx) => ({
+        id: `${mate.bedCode}-${idx}`,
+        name: mate.fullName,
+        bed: mate.bedCode,
+      }))
+    : tenants
+        .filter((person) => tenant.status !== "Đã trả phòng" && Boolean(activeContract?.roomId) && person.id !== tenant.id && person.status !== "Đã trả phòng" && contracts?.some((item) => item.tenantId === person.id && item.status !== "Đã thanh lý" && item.roomId === activeContract?.roomId))
+        .map(({ id, name, bed }) => ({ id, name, bed }));
+  const isResident = roomCard ? roomCard.hasActiveResidency : tenant.status !== "Đã trả phòng";
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [, setIncidentVersion] = useState(0);
   useEffect(() => env.USE_MOCK ? subscribeIncidentStore(() => setIncidentVersion((version) => version + 1)) : undefined, []);
@@ -106,9 +123,18 @@ export function TenantPortal({
     : (apiViolationsData?.content ?? apiViolationsData?.items ?? []).map(toPersonalViolation);
   const unreadNoticesCount = env.USE_MOCK
     ? notifications.filter((n) => !n.read).length
-    : (apiUnreadCount?.unreadCount ?? notifications.filter((n) => !n.read).length);
-  const myDormInvoices = invoicesForTenant(externalInvoices ?? [], tenant.id, contracts ?? []);
-  const invoices: (TenantInvoice & { paymentMethod?: string; proof?: Invoice["proof"] })[] =
+    : (apiUnreadCount?.unreadCount ??
+        roomCard?.unreadNotificationCount ??
+        notifications.filter((n) => !n.read).length);
+  const myDormInvoices = env.USE_MOCK
+    ? invoicesForTenant(externalInvoices ?? [], tenant.id, contracts ?? [])
+    : (externalInvoices ?? []);
+  const invoices: (TenantInvoice & {
+    invoiceCode?: string;
+    vietQr?: VietQrInfo;
+    paymentMethod?: string;
+    proof?: Invoice["proof"];
+  })[] =
     myDormInvoices
       ? myDormInvoices.map((inv) => {
           const isPending = inv.status === "Chờ xác nhận";
@@ -120,6 +146,7 @@ export function TenantPortal({
                 : ("Chưa thanh toán" as const);
           return {
             id: inv.id,
+            invoiceCode: inv.invoiceCode,
             title:
               inv.kind ??
               `Tiền phòng ${inv.due.split("/")[1] ? `tháng ${inv.due.split("/")[1]}/${inv.due.split("/")[2]}` : ""}`,
@@ -130,6 +157,7 @@ export function TenantPortal({
             paidAt: inv.payment?.paidAt ?? "",
             paymentMethod: inv.payment?.method,
             proof: inv.proof,
+            vietQr: inv.vietQr,
           };
         })
       : [];
@@ -150,10 +178,23 @@ export function TenantPortal({
       if (!onSubmitInvoiceProof || !invoice || invoice.status !== "Nợ" || invoice.payment) {
         throw new Error("Không thể gửi minh chứng cho hóa đơn này");
       }
-      const proof = { fileName: file.name, submittedAt: new Date().toLocaleString("vi-VN"), dataUrl };
+      const proof = { fileName: file.name, submittedAt: new Date().toLocaleString("vi-VN"), dataUrl, file };
       await onSubmitInvoiceProof(id, tenant.id, proof);
     } else {
       throw new Error("Chưa có nơi lưu minh chứng; vui lòng liên hệ Ban Quản lý");
+    }
+  };
+  const downloadTenantDocument = async (contractId: string, docId: string, fileName: string) => {
+    try {
+      const blob = await contractApi.getTenantDocumentContent(contractId, docId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Không thể tải tài liệu hợp đồng.");
     }
   };
   const [page, setPage] = useState<Page>("room");
@@ -306,12 +347,17 @@ export function TenantPortal({
 
           <main className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-8 sm:py-8 lg:pb-8">
             {page === "room" && !isResident && (
-              <p>Không có hợp đồng cư trú hiện hành. Bạn có thể xem hóa đơn cũ trong mục Hóa đơn.</p>
+              <div className="rounded-sm border border-slate-200 bg-white p-6 text-sm text-slate-700">
+                <p className="font-semibold text-slate-900">
+                  {roomCard?.statusMessage || "Không có hợp đồng cư trú hiện hành. Bạn có thể xem hóa đơn cũ trong mục Hóa đơn."}
+                </p>
+              </div>
             )}
             {page === "room" && isResident && (
               <RoomPage
                 tenant={tenant}
                 contract={activeContract}
+                roomCard={roomCard}
                 roommates={roommates}
                 vehicles={myVehicles}
                 myTickets={myTickets}
@@ -320,6 +366,7 @@ export function TenantPortal({
                 onRequest={setRequest}
                 pendingDeposit={pendingDeposit}
                 onPay={() => setPage("invoices")}
+                showToast={showToast}
                 onUpdateProfile={async (p) => {
                   if (onUpdateTenantProfile) {
                     await onUpdateTenantProfile(tenant.id, p, "tenant");
@@ -337,15 +384,25 @@ export function TenantPortal({
                 )}
                 {contracts?.filter((item) => item.tenantId === tenant.id).map((item) => (
                   <article key={item.id} className="mt-4 border-t border-slate-100 pt-4 text-sm">
-                    <h3 className="font-semibold">{item.id} · {item.status}</h3>
+                    <h3 className="font-semibold">{item.contractCode ?? item.id} · {item.status}</h3>
                     <p className="mt-1 text-slate-600">{item.startDate} – {item.endDate} · {item.room} · {item.bed}</p>
                     {item.renewals?.filter((renewal) => renewal.contractId === item.id).map((renewal) => (
                       <p key={renewal.id} className="mt-1 text-slate-600">Gia hạn: {renewal.startDate} – {renewal.endDate}</p>
                     ))}
                     {(item.documents?.filter((doc) => doc.contractId === item.id) ?? []).map((doc) => (
                       <div key={doc.id} className="mt-2">
-                        {doc.content || doc.url ? (
-                          <a className="text-brand-700 underline" href={doc.content || doc.url} download={doc.name}>{doc.name}</a>
+                        {doc.content ? (
+                          <a className="text-brand-700 underline" href={doc.content} download={doc.name}>{doc.name}</a>
+                        ) : !env.USE_MOCK ? (
+                          <button
+                            type="button"
+                            className="text-brand-700 underline"
+                            onClick={() => void downloadTenantDocument(item.id, doc.id, doc.name)}
+                          >
+                            {doc.name}
+                          </button>
+                        ) : doc.url ? (
+                          <a className="text-brand-700 underline" href={doc.url} download={doc.name}>{doc.name}</a>
                         ) : <span>{doc.name} — Chưa có tệp</span>}
                       </div>
                     ))}

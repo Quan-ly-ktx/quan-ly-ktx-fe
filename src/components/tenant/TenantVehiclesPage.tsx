@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Button, Drawer, Icon, Modal } from "../common/index.ts";
+import { AuthBlobImage, Button, Drawer, Icon, Modal } from "../common/index.ts";
 import {
   normalizeVehicleStatus,
   type TenantVehicle,
   type VehicleChangeRequest,
   type VehicleStatus,
 } from "../../types/tenant.ts";
+import { env } from "../../config/env.ts";
+import { vehicleApi } from "../../services/api/vehicleApi.ts";
 import {
   useMyVehicles,
   useRegisterVehicle,
@@ -326,6 +328,48 @@ export function TenantVehiclesPage({
                   <p className="mt-1 text-slate-700">
                     Đổi sang: <strong className="text-brand-700">{req.newVehicle.brand}</strong> ({req.newVehicle.plate || "Không có biển"}) · {req.newVehicle.type} ({req.newVehicle.color})
                   </p>
+                  {(req.newVehicle.registrationFrontAvailable || req.newVehicle.registrationBackAvailable) && !env.USE_MOCK && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {req.newVehicle.registrationFrontAvailable && (
+                        <button
+                          type="button"
+                          className="text-[11px] font-semibold text-brand-700 underline"
+                          onClick={async () => {
+                            try {
+                              const blob = await vehicleApi.getTenantChangeRequestEvidence(req.id, "front");
+                              setPreviewPhoto({
+                                url: URL.createObjectURL(blob),
+                                title: `Cà vẹt mặt trước yêu cầu ${req.id}`,
+                              });
+                            } catch {
+                              showToast("Không thể tải ảnh cà vẹt mặt trước.");
+                            }
+                          }}
+                        >
+                          Xem cà vẹt mặt trước
+                        </button>
+                      )}
+                      {req.newVehicle.registrationBackAvailable && (
+                        <button
+                          type="button"
+                          className="text-[11px] font-semibold text-brand-700 underline"
+                          onClick={async () => {
+                            try {
+                              const blob = await vehicleApi.getTenantChangeRequestEvidence(req.id, "back");
+                              setPreviewPhoto({
+                                url: URL.createObjectURL(blob),
+                                title: `Cà vẹt mặt sau yêu cầu ${req.id}`,
+                              });
+                            } catch {
+                              showToast("Không thể tải ảnh cà vẹt mặt sau.");
+                            }
+                          }}
+                        >
+                          Xem cà vẹt mặt sau
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {req.rejectionReason && (
                     <p className="mt-1 text-danger-600">Lý do từ chối: {req.rejectionReason}</p>
                   )}
@@ -687,60 +731,50 @@ export function TenantVehiclesPage({
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <p className="text-[11px] font-semibold text-slate-600 mb-1">Mặt trước</p>
-                        {selectedVehicle.registrationFront ? (
-                          <button
-                            type="button"
-                            className="group relative block w-full overflow-hidden rounded-sm border border-slate-200 bg-slate-100 hover:border-brand-500"
-                            onClick={() =>
+                        <div className="flex h-28 w-full items-center justify-center overflow-hidden rounded-sm border border-slate-200 bg-slate-50">
+                          <AuthBlobImage
+                            fallbackSrc={selectedVehicle.registrationFront}
+                            fetcher={
+                              !env.USE_MOCK && selectedVehicle.registrationFrontAvailable
+                                ? () => vehicleApi.getTenantVehicleEvidence(selectedVehicle.id, "front")
+                                : null
+                            }
+                            depsKey={`tenant-vehicle-evidence-${selectedVehicle.id}-front`}
+                            alt="Mặt trước cà vẹt"
+                            className="h-28 w-full object-contain mx-auto"
+                            emptyLabel="Chưa có ảnh"
+                            onClick={(resolvedUrl) =>
                               setPreviewPhoto({
-                                url: selectedVehicle.registrationFront!,
+                                url: resolvedUrl,
                                 title: `Cà vẹt xe mặt trước (${selectedVehicle.plate || selectedVehicle.brand})`,
                               })
                             }
-                          >
-                            <img
-                              src={selectedVehicle.registrationFront}
-                              alt="Mặt trước cà vẹt"
-                              className="h-28 w-full object-contain mx-auto"
-                            />
-                            <div className="absolute inset-0 bg-slate-950/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-semibold">
-                              Xem ảnh
-                            </div>
-                          </button>
-                        ) : (
-                          <div className="h-28 rounded-sm border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center text-[11px] text-slate-400 p-2 text-center">
-                            Chưa có ảnh
-                          </div>
-                        )}
+                          />
+                        </div>
                       </div>
 
                       <div>
                         <p className="text-[11px] font-semibold text-slate-600 mb-1">Mặt sau</p>
-                        {selectedVehicle.registrationBack ? (
-                          <button
-                            type="button"
-                            className="group relative block w-full overflow-hidden rounded-sm border border-slate-200 bg-slate-100 hover:border-brand-500"
-                            onClick={() =>
+                        <div className="flex h-28 w-full items-center justify-center overflow-hidden rounded-sm border border-slate-200 bg-slate-50">
+                          <AuthBlobImage
+                            fallbackSrc={selectedVehicle.registrationBack}
+                            fetcher={
+                              !env.USE_MOCK && selectedVehicle.registrationBackAvailable
+                                ? () => vehicleApi.getTenantVehicleEvidence(selectedVehicle.id, "back")
+                                : null
+                            }
+                            depsKey={`tenant-vehicle-evidence-${selectedVehicle.id}-back`}
+                            alt="Mặt sau cà vẹt"
+                            className="h-28 w-full object-contain mx-auto"
+                            emptyLabel="Chưa có ảnh"
+                            onClick={(resolvedUrl) =>
                               setPreviewPhoto({
-                                url: selectedVehicle.registrationBack!,
+                                url: resolvedUrl,
                                 title: `Cà vẹt xe mặt sau (${selectedVehicle.plate || selectedVehicle.brand})`,
                               })
                             }
-                          >
-                            <img
-                              src={selectedVehicle.registrationBack}
-                              alt="Mặt sau cà vẹt"
-                              className="h-28 w-full object-contain mx-auto"
-                            />
-                            <div className="absolute inset-0 bg-slate-950/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-semibold">
-                              Xem ảnh
-                            </div>
-                          </button>
-                        ) : (
-                          <div className="h-28 rounded-sm border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center text-[11px] text-slate-400 p-2 text-center">
-                            Chưa có ảnh
-                          </div>
-                        )}
+                          />
+                        </div>
                       </div>
                     </div>
                   )}

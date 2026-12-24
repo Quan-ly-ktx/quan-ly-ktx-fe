@@ -45,8 +45,11 @@ describe("contractApi & contractMapper", () => {
     mockedPost.mockResolvedValueOnce({ data: { id: "c-1", status: "TERMINATED" } } as never);
     mockedDelete.mockResolvedValueOnce({ data: {} } as never);
 
-    const terminated = await contractApi.terminateContract("c-1");
-    expect(mockedPost).toHaveBeenCalledWith("/admin/contracts/c-1/terminate");
+    const terminated = await contractApi.terminateContract("c-1", "MAINTENANCE");
+    expect(mockedPost).toHaveBeenCalledWith("/admin/contracts/c-1/terminate", {
+      bedStatusAfterCheckout: "MAINTENANCE",
+      handoverConfirmed: true,
+    });
     expect(terminated.status).toBe("TERMINATED");
 
     await contractApi.deleteDocument("c-1", "doc-1");

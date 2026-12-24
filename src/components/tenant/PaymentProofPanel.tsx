@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
-import { Button, Icon, QrCode } from "../common/index.ts";
+import { AuthBlobImage, Button, Icon, QrCode } from "../common/index.ts";
 import { money } from "../../utils/formatters.ts";
+import { env } from "../../config/env.ts";
+import { invoiceApi } from "../../services/api/invoiceApi.ts";
+import type { VietQrInfo } from "../../types/invoice.ts";
 import type { TenantInvoice } from "./tenantConstants.tsx";
 
 // Deliberately unassigned BIN and dummy account: this prototype is not a payment destination.
@@ -35,7 +38,11 @@ function demoVietQr(amount: number, memo: string): string {
 }
 
 export function PaymentProofPanel({ inv, onSubmitProof, showToast }: {
-  inv: TenantInvoice & { proof?: { fileName: string; submittedAt: string } };
+  inv: TenantInvoice & {
+    invoiceCode?: string;
+    vietQr?: VietQrInfo;
+    proof?: { fileName: string; submittedAt: string; dataUrl?: string; available?: boolean };
+  };
   onSubmitProof: (id: string, file: File) => Promise<void>;
   showToast: (message: string) => void;
 }) {
@@ -55,13 +62,39 @@ export function PaymentProofPanel({ inv, onSubmitProof, showToast }: {
       <span className="status-label status-label-warning"><Icon name="clock" className="size-4" /> Chờ Quản lý xác nhận</span>
       <p className="mt-4 text-sm text-slate-600">Minh chứng đang chờ đối soát. Hóa đơn chỉ được ghi nhận đã thu sau khi Quản lý xác nhận.</p>
       {inv.proof && <p className="mt-3 break-all text-sm text-slate-700">{inv.proof.fileName} · {inv.proof.submittedAt}</p>}
+      {(inv.proof?.dataUrl || inv.proof?.available) && (
+        <div className="mt-4 flex min-h-36 items-center justify-center overflow-hidden rounded-sm border border-warning-200 bg-white p-2">
+          <AuthBlobImage
+            fallbackSrc={inv.proof?.dataUrl}
+            fetcher={
+              !env.USE_MOCK && inv.proof?.available
+                ? () => invoiceApi.getTenantInvoiceProofContent(inv.id)
+                : null
+            }
+            depsKey={`tenant-invoice-proof-${inv.id}-${inv.proof?.submittedAt ?? ""}`}
+            alt="Minh chứng thanh toán đã tải lên"
+            className="max-h-56 w-full object-contain"
+            emptyLabel="Chưa tải được ảnh minh chứng."
+          />
+        </div>
+      )}
     </div>;
   }
-  const memo = `DEMO ${inv.id}`;
+
+  const realQr = inv.vietQr;
+  const memo = realQr?.transferContent || `DEMO ${inv.invoiceCode ?? inv.id}`;
+  const bankName = realQr?.bankName || DEMO_BANK.name;
+  const accountName = realQr?.accountName || DEMO_BANK.holder;
+  const accountNumber = realQr?.accountNumber || DEMO_BANK.account;
+
   let qrValue = "";
   let qrError = "";
-  try { qrValue = demoVietQr(inv.amount, memo); }
-  catch (error) { qrError = error instanceof Error ? error.message : "Không thể tạo mã QR mẫu."; }
+  if (realQr?.qrPayload) {
+    qrValue = realQr.qrPayload;
+  } else {
+    try { qrValue = demoVietQr(inv.amount, memo); }
+    catch (error) { qrError = error instanceof Error ? error.message : "Không thể tạo mã QR mẫu."; }
+  }
 
   const copy = async (value: string, key: string, label: string) => {
     try {
@@ -75,31 +108,33 @@ export function PaymentProofPanel({ inv, onSubmitProof, showToast }: {
   };
 
   return <div className="border-t border-slate-100 bg-slate-50 p-6 sm:p-8 xl:col-span-2 xl:border-l xl:border-t-0">
-    <div className="rounded-sm border border-warning-200 bg-warning-50 p-4 text-sm text-slate-800">
-      <p className="font-bold">CHỈ LÀ MẪU — KHÔNG THANH TOÁN</p>
-      <p>Ngân hàng và tài khoản bên dưới là giả lập, không phải thông tin nhận tiền. Không chuyển tiền hoặc sử dụng mã này để thanh toán thật.</p>
-    </div>
+    {!realQr && (
+      <div className="rounded-sm border border-warning-200 bg-warning-50 p-4 text-sm text-slate-800">
+        <p className="font-bold">CHỈ LÀ MẪU — KHÔNG THANH TOÁN</p>
+        <p>Ngân hàng và tài khoản bên dưới là giả lập, không phải thông tin nhận tiền. Không chuyển tiền hoặc sử dụng mã này để thanh toán thật.</p>
+      </div>
+    )}
     <div className="mt-4">
       {qrError ? <p role="alert">{qrError}</p> : <QrCode value={qrValue} />}
       <dl className="mt-4 space-y-2 break-words text-sm">
-        <div><dt className="font-semibold">Ngân hàng giả lập</dt><dd>{DEMO_BANK.name}</dd></div>
-        <div><dt className="font-semibold">Chủ tài khoản giả lập</dt><dd>{DEMO_BANK.holder}</dd></div>
-        <div><dt className="font-semibold">Số tài khoản giả lập</dt><dd className="font-mono">{DEMO_BANK.account} <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 underline ml-2" onClick={() => void copy(DEMO_BANK.account, "account", "số tài khoản mẫu")}>{copied === "account" ? <><Icon name="check" className="size-3 text-success-600" /><span className="text-success-600">Đã chép</span></> : "Sao chép số tài khoản"}</button></dd></div>
+        <div><dt className="font-semibold">{realQr ? "Ngân hàng" : "Ngân hàng giả lập"}</dt><dd>{bankName}</dd></div>
+        <div><dt className="font-semibold">{realQr ? "Chủ tài khoản" : "Chủ tài khoản giả lập"}</dt><dd>{accountName}</dd></div>
+        <div><dt className="font-semibold">{realQr ? "Số tài khoản" : "Số tài khoản giả lập"}</dt><dd className="font-mono">{accountNumber} <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 underline ml-2" onClick={() => void copy(accountNumber, "account", "số tài khoản")}>{copied === "account" ? <><Icon name="check" className="size-3 text-success-600" /><span className="text-success-600">Đã chép</span></> : "Sao chép số tài khoản"}</button></dd></div>
         <div><dt className="font-semibold">Số tiền hóa đơn</dt><dd>{money(inv.amount)}</dd></div>
-        <div><dt className="font-semibold">Nội dung mẫu</dt><dd className="font-mono">{memo} <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 underline ml-2" onClick={() => void copy(memo, "memo", "nội dung mẫu")}>{copied === "memo" ? <><Icon name="check" className="size-3 text-success-600" /><span className="text-success-600">Đã chép</span></> : "Sao chép nội dung"}</button></dd></div>
+        <div><dt className="font-semibold">{realQr ? "Nội dung chuyển khoản" : "Nội dung mẫu"}</dt><dd className="font-mono">{memo} <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 underline ml-2" onClick={() => void copy(memo, "memo", "nội dung chuyển khoản")}>{copied === "memo" ? <><Icon name="check" className="size-3 text-success-600" /><span className="text-success-600">Đã chép</span></> : "Sao chép nội dung"}</button></dd></div>
       </dl>
     </div>
     <h3 className="mt-6 font-heading text-base font-bold text-slate-950">Gửi minh chứng thanh toán</h3>
-    <p className="mt-1 text-xs text-slate-500">Chọn ảnh biên lai JPG hoặc PNG, tối đa 5 MB.</p>
+    <p className="mt-1 text-xs text-slate-500">Chọn ảnh biên lai JPG, PNG hoặc WEBP, tối đa 5 MB.</p>
     <label className="mt-4 flex cursor-pointer flex-col items-center gap-2 rounded-sm border border-dashed border-slate-300 p-4 text-sm">
       <Icon name="camera" className="size-7" /> Chọn ảnh biên lai
-      <input type="file" accept="image/jpeg,image/png" className="sr-only" onChange={(event) => {
+      <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => {
         const selected = event.target.files?.[0];
         event.target.value = "";
         if (!selected) return;
-        if (!['image/jpeg', 'image/png'].includes(selected.type) || selected.size === 0 || selected.size > 5 * 1024 * 1024) {
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(selected.type) || selected.size === 0 || selected.size > 5 * 1024 * 1024) {
           setFile(null);
-          showToast("Chỉ chấp nhận ảnh JPG hoặc PNG không rỗng, tối đa 5 MB");
+          showToast("Chỉ chấp nhận ảnh JPG, PNG hoặc WEBP không rỗng, tối đa 5 MB");
           return;
         }
         setFile(selected);

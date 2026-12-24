@@ -26,6 +26,7 @@ export function toUiContract(
   const detail = dto as ContractDetailResponse;
   return {
     id: dto.id,
+    contractCode: dto.contractCode,
     tenantId: dto.tenantId,
     tenantName: dto.tenantName,
     room: dto.roomNumber,
@@ -40,12 +41,21 @@ export function toUiContract(
     documents: (detail.documents ?? []).map((doc) => ({
       id: doc.id,
       contractId: doc.contractId,
+      renewalId: doc.renewalId ?? undefined,
       name: doc.fileName,
       size: doc.fileSize,
       type: doc.fileType,
       url: doc.fileUrl,
       category: doc.documentCategory,
       uploadedAt: formatShortDate(doc.uploadedAt),
+    })),
+    renewals: (detail.renewals ?? []).map((renewal) => ({
+      id: renewal.id,
+      contractId: dto.id,
+      startDate: formatShortDate(renewal.effectiveFrom),
+      endDate: formatShortDate(renewal.newEndOn),
+      monthlyRent: Number(renewal.monthlyRent ?? 0),
+      signedAt: formatShortDate(renewal.signedOn ?? renewal.createdAt),
     })),
   };
 }

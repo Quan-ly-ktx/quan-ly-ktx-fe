@@ -53,6 +53,19 @@ import {
   toCreateIncidentRequest,
   toUiTicket,
 } from "./utils/incidentMapper.ts";
+import {
+  useAdminInvoices,
+  useTenantInvoices,
+} from "./services/api/invoiceService.ts";
+import { invoiceApi } from "./services/api/invoiceApi.ts";
+import { toUiInvoice } from "./utils/invoiceMapper.ts";
+import { useAdminExpenses } from "./services/api/financialService.ts";
+import { financialApi } from "./services/api/financialApi.ts";
+import {
+  toCreateExpenseRequest,
+  toUiFacilityExpense,
+} from "./utils/expenseMapper.ts";
+import { useTenantRoomCard } from "./services/api/tenantPortalService.ts";
 import { env } from "./config/env.ts";
 
 const roleMap: Record<string, Role> = {
@@ -99,10 +112,28 @@ export default function App() {
   const { data: tenantContractsData } = useTenantMyContracts({
     enabled: !env.USE_MOCK && isTenant,
   });
+  const { data: adminInvoicesData } = useAdminInvoices(undefined, {
+    enabled: !env.USE_MOCK && isManager,
+  });
+  const { data: tenantInvoicesData } = useTenantInvoices(undefined, {
+    enabled: !env.USE_MOCK && isTenant,
+  });
+  const { data: adminExpensesData } = useAdminExpenses(undefined, {
+    enabled: !env.USE_MOCK && isManager,
+  });
+  const { data: tenantRoomCard } = useTenantRoomCard({
+    enabled: !env.USE_MOCK && isTenant,
+  });
 
   const tenants: TenantRecord[] = Array.isArray(tenantsData) ? tenantsData : [];
 
-  const invoices: Invoice[] = [];
+  const rawInvoiceItems =
+    role === "manager"
+      ? (adminInvoicesData?.content ?? adminInvoicesData?.items ?? [])
+      : role === "tenant"
+        ? (tenantInvoicesData ?? [])
+        : [];
+  const invoices: Invoice[] = rawInvoiceItems.map(toUiInvoice);
   const rawIncidentItems =
     role === "manager"
       ? (adminIncidentsData?.content ?? adminIncidentsData?.items ?? [])
@@ -123,7 +154,11 @@ export default function App() {
             : (tenantContractsData.content ?? tenantContractsData.items ?? [])
         : [];
   const contracts: ContractRecord[] = rawContractItems.map(toUiContract);
-  const expenses: FacilityExpense[] = [];
+  const rawExpenseItems =
+    role === "manager"
+      ? (adminExpensesData?.content ?? adminExpensesData?.items ?? [])
+      : [];
+  const expenses: FacilityExpense[] = rawExpenseItems.map(toUiFacilityExpense);
   const vehicleChangeRequests: VehicleChangeRequest[] = [];
 
   const [activeNav, setActiveNav] = useState("Bảng điều khiển");
@@ -283,9 +318,20 @@ export default function App() {
           tickets={tickets}
           contracts={contracts}
           invoices={invoices}
-          onSubmitInvoiceProof={async (id, tenantId, proof) => {
-            // TODO: Replace with real API call when invoice API is available
-            console.log("Submit invoice proof", { id, tenantId, proof });
+          roomCard={tenantRoomCard}
+          onSubmitInvoiceProof={async (id, _tenantId, proof) => {
+            if (!env.USE_MOCK) {
+              if (!proof.file) {
+                throw new Error("Thiếu tệp ảnh minh chứng thanh toán");
+              }
+              await invoiceApi.submitTenantInvoiceProof(id, proof.file);
+              await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ["tenant-invoices"] }),
+                queryClient.invalidateQueries({ queryKey: ["admin-invoices"] }),
+                queryClient.invalidateQueries({ queryKey: ["admin-invoice-summary"] }),
+                queryClient.invalidateQueries({ queryKey: ["tenant-room-card"] }),
+              ]);
+            }
           }}
           vehicleChangeRequests={vehicleChangeRequests}
           onCreateTicket={async (t) => {
@@ -465,19 +511,31 @@ export default function App() {
                   await contractApi.renewContract(id, end);
                   await Promise.all([
                     queryClient.invalidateQueries({ queryKey: ["admin-contracts"] }),
+                    queryClient.invalidateQueries({ queryKey: ["admin-contract"] }),
                     queryClient.invalidateQueries({ queryKey: ["tenant-my-contracts"] }),
                   ]);
                 }
               }}
-              onCheckoutContract={async (id: string, _status: "AVAILABLE" | "MAINTENANCE") => {
+              onCheckoutContract={async (id: string, bedStatus: "AVAILABLE" | "MAINTENANCE") => {
                 if (!env.USE_MOCK) {
-                  await contractApi.terminateContract(id);
+                  await contractApi.terminateContract(id, bedStatus);
                   await Promise.all([
                     queryClient.invalidateQueries({ queryKey: ["admin-contracts"] }),
+                    queryClient.invalidateQueries({ queryKey: ["admin-contract"] }),
                     queryClient.invalidateQueries({ queryKey: ["tenant-my-contracts"] }),
                     queryClient.invalidateQueries({ queryKey: ["room-matrix"] }),
                     queryClient.invalidateQueries({ queryKey: ["tenants"] }),
                     queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] }),
+                  ]);
+                }
+              }}
+              onUploadContractFiles={async (id, category, files, renewalId) => {
+                if (!env.USE_MOCK) {
+                  await contractApi.uploadDocuments(id, category, files, renewalId);
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["admin-contracts"] }),
+                    queryClient.invalidateQueries({ queryKey: ["admin-contract"] }),
+                    queryClient.invalidateQueries({ queryKey: ["tenant-my-contracts"] }),
                   ]);
                 }
               }}
@@ -489,6 +547,7 @@ export default function App() {
                   await contractApi.deleteDocument(id, docId);
                   await Promise.all([
                     queryClient.invalidateQueries({ queryKey: ["admin-contracts"] }),
+                    queryClient.invalidateQueries({ queryKey: ["admin-contract"] }),
                     queryClient.invalidateQueries({ queryKey: ["tenant-my-contracts"] }),
                   ]);
                 }
@@ -505,21 +564,62 @@ export default function App() {
               managerStaffId={currentUser?.staffId ?? "mgr-1"}
               managerName={currentUser?.name}
               onIssueInvoices={async (period: string) => {
-                // TODO: Replace with real API call
-                console.log("Issue invoices", period);
+                if (!env.USE_MOCK) {
+                  const res = await invoiceApi.issueMonthlyBatch(period);
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["admin-invoices"] }),
+                    queryClient.invalidateQueries({ queryKey: ["admin-invoice-summary"] }),
+                    queryClient.invalidateQueries({ queryKey: ["tenant-invoices"] }),
+                    queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] }),
+                    queryClient.invalidateQueries({ queryKey: ["dashboard-charts"] }),
+                    queryClient.invalidateQueries({ queryKey: ["financial-net-profit"] }),
+                  ]);
+                  return res.issuedInvoices.map(toUiInvoice);
+                }
                 return [];
               }}
-              onConfirmPayment={(id: string, mgr: string) => {
-                // TODO: Replace with real API call
-                console.log("Confirm payment", { id, mgr });
+              onConfirmPayment={async (id: string) => {
+                if (!env.USE_MOCK) {
+                  const updated = await invoiceApi.confirmCashPayment(id);
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["admin-invoices"] }),
+                    queryClient.invalidateQueries({ queryKey: ["admin-invoice-summary"] }),
+                    queryClient.invalidateQueries({ queryKey: ["admin-invoice"] }),
+                    queryClient.invalidateQueries({ queryKey: ["tenant-invoices"] }),
+                    queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] }),
+                    queryClient.invalidateQueries({ queryKey: ["dashboard-charts"] }),
+                    queryClient.invalidateQueries({ queryKey: ["financial-net-profit"] }),
+                  ]);
+                  return toUiInvoice(updated);
+                }
+                const fallback = invoices.find((item) => item.id === id);
+                if (!fallback) throw new Error("Không tìm thấy hóa đơn");
+                return fallback;
               }}
               onRejectInvoiceProof={async (id: string) => {
-                // TODO: Replace with real API call
-                console.log("Reject invoice proof", id);
+                if (!env.USE_MOCK) {
+                  await invoiceApi.rejectInvoiceProof(id);
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["admin-invoices"] }),
+                    queryClient.invalidateQueries({ queryKey: ["admin-invoice-summary"] }),
+                    queryClient.invalidateQueries({ queryKey: ["admin-invoice"] }),
+                    queryClient.invalidateQueries({ queryKey: ["tenant-invoices"] }),
+                  ]);
+                }
               }}
-              onConfirmInvoiceProof={async (id: string, mgrId: string) => {
-                // TODO: Replace with real API call
-                console.log("Confirm invoice proof", { id, mgrId });
+              onConfirmInvoiceProof={async (id: string) => {
+                if (!env.USE_MOCK) {
+                  await invoiceApi.confirmTransferPayment(id);
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["admin-invoices"] }),
+                    queryClient.invalidateQueries({ queryKey: ["admin-invoice-summary"] }),
+                    queryClient.invalidateQueries({ queryKey: ["admin-invoice"] }),
+                    queryClient.invalidateQueries({ queryKey: ["tenant-invoices"] }),
+                    queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] }),
+                    queryClient.invalidateQueries({ queryKey: ["dashboard-charts"] }),
+                    queryClient.invalidateQueries({ queryKey: ["financial-net-profit"] }),
+                  ]);
+                }
               }}
               showToast={showToast}
             />
@@ -533,16 +633,51 @@ export default function App() {
               expenses={expenses}
               tickets={tickets}
               onCreateExpense={async (e: FacilityExpense) => {
-                // TODO: Replace with real API call
-                console.log("Create expense", e);
+                if (!env.USE_MOCK) {
+                  const created = await financialApi.createExpense(toCreateExpenseRequest(e));
+                  if (e.receiptFile) {
+                    await financialApi.uploadExpenseReceipt(created.id, e.receiptFile);
+                  }
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["admin-expenses"] }),
+                    queryClient.invalidateQueries({ queryKey: ["financial-net-profit"] }),
+                    queryClient.invalidateQueries({ queryKey: ["dashboard-charts"] }),
+                  ]);
+                }
               }}
               onUpdateExpense={async (id: string, e: FacilityExpense) => {
-                // TODO: Replace with real API call
-                console.log("Update expense", { id, e });
+                if (!env.USE_MOCK) {
+                  await financialApi.updateExpense(id, toCreateExpenseRequest(e));
+                  if (e.receiptFile) {
+                    await financialApi.uploadExpenseReceipt(id, e.receiptFile);
+                  } else if (e.removeReceipt) {
+                    await financialApi.deleteExpenseReceipt(id);
+                  }
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["admin-expenses"] }),
+                    queryClient.invalidateQueries({ queryKey: ["financial-net-profit"] }),
+                    queryClient.invalidateQueries({ queryKey: ["dashboard-charts"] }),
+                  ]);
+                }
               }}
               onDeleteExpense={async (id: string) => {
-                // TODO: Replace with real API call
-                console.log("Delete expense", id);
+                if (!env.USE_MOCK) {
+                  await financialApi.deleteExpense(id);
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["admin-expenses"] }),
+                    queryClient.invalidateQueries({ queryKey: ["financial-net-profit"] }),
+                    queryClient.invalidateQueries({ queryKey: ["dashboard-charts"] }),
+                  ]);
+                }
+              }}
+              onDeleteExpenseReceipt={async (id: string) => {
+                if (!env.USE_MOCK) {
+                  await financialApi.deleteExpenseReceipt(id);
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["admin-expenses"] }),
+                    queryClient.invalidateQueries({ queryKey: ["financial-net-profit"] }),
+                  ]);
+                }
               }}
               showToast={showToast}
             />

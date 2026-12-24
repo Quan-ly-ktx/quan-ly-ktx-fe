@@ -1,13 +1,23 @@
 import { useState } from "react";
-import { Button, Drawer, Icon, Modal, PageHeader } from "../../components/common/index.ts";
+import { AuthBlobImage, Button, Drawer, Icon, Modal, PageHeader } from "../../components/common/index.ts";
 import type { ContractDocumentRecord, ContractRecord } from "../../types/tenant.ts";
 import { money } from "../../utils/formatters.ts";
+import { env } from "../../config/env.ts";
+import { contractApi } from "../../services/api/contractApi.ts";
+import { useAdminContract } from "../../services/api/contractService.ts";
+import { toUiContract } from "../../utils/contractMapper.ts";
 import { card, th, rowCls, inputCls, Badge, SearchBox, Stat } from "./common.tsx";
 
 type Props = {
   contracts: ContractRecord[];
   onRenewContract: (id: string, endDate: string) => Promise<void>;
   onCheckoutContract: (id: string, status: "AVAILABLE" | "MAINTENANCE") => Promise<void>;
+  onUploadContractFiles?: (
+    id: string,
+    category: ContractDocumentRecord["category"],
+    files: File[],
+    renewalId?: string,
+  ) => Promise<void>;
   onAddContractDocuments: (id: string, documents: ContractDocumentRecord[]) => Promise<void>;
   onDeleteContractDocument: (id: string, documentId: string) => Promise<void>;
   showToast: (message: string) => void;
@@ -58,6 +68,7 @@ export function ContractsPage({
   contracts,
   onRenewContract,
   onCheckoutContract,
+  onUploadContractFiles,
   onAddContractDocuments,
   onDeleteContractDocument,
   showToast,
@@ -81,9 +92,61 @@ export function ContractsPage({
   const [deleteDocTarget, setDeleteDocTarget] = useState<ContractDocumentRecord | null>(null);
   const [previewDoc, setPreviewDoc] = useState<ContractDocumentRecord | null>(null);
 
-  const selected = contracts.find((item) => item.id === selectedId);
+  const selectedBase = contracts.find((item) => item.id === selectedId);
+  const { data: selectedDetailDto } = useAdminContract(selectedId ?? "", {
+    enabled: !env.USE_MOCK && Boolean(selectedId),
+  });
+  const selected = selectedBase
+    ? selectedDetailDto
+      ? { ...selectedBase, ...toUiContract(selectedDetailDto) }
+      : selectedBase
+    : undefined;
   const currentEndIso = toIsoDate(selected?.endDate);
   const minRenewDate = currentEndIso ? nextDayIso(currentEndIso) : undefined;
+
+  const openOrDownloadAdminDoc = async (doc: ContractDocumentRecord, download: boolean) => {
+    if (!selected) return;
+    if (doc.content) {
+      if (download) {
+        const a = document.createElement("a");
+        a.href = doc.content;
+        a.download = doc.name;
+        a.click();
+      } else {
+        window.open(doc.content, "_blank", "noopener,noreferrer");
+      }
+      return;
+    }
+    if (!env.USE_MOCK) {
+      try {
+        const blob = await contractApi.getAdminDocumentContent(selected.id, doc.id);
+        const url = URL.createObjectURL(blob);
+        if (download) {
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = doc.name;
+          a.click();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } else {
+          window.open(url, "_blank", "noopener,noreferrer");
+          window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : "Không thể tải tài liệu hợp đồng.");
+      }
+      return;
+    }
+    if (doc.url) {
+      if (download) {
+        const a = document.createElement("a");
+        a.href = doc.url;
+        a.download = doc.name;
+        a.click();
+      } else {
+        window.open(doc.url, "_blank", "noopener,noreferrer");
+      }
+    }
+  };
 
   const perform = async (action: () => Promise<void>, successMessage: string) => {
     setBusy(true);
@@ -135,6 +198,20 @@ export function ContractsPage({
         showToast(`Tệp ${file.name} vượt quá dung lượng tối đa 10 MB.`);
         return;
       }
+    }
+
+    if (!env.USE_MOCK && onUploadContractFiles) {
+      await perform(
+        () =>
+          onUploadContractFiles(
+            selected.id,
+            category,
+            fileList,
+            category === "RENEWAL_ANNEX" ? renewalId || undefined : undefined,
+          ),
+        "Đã tải lên tài liệu hợp đồng thành công.",
+      );
+      return;
     }
 
     await perform(async () => {
@@ -271,7 +348,7 @@ export function ContractsPage({
                 }}
               >
                 <td className="px-6 py-4 font-mono text-sm font-semibold text-brand-700">
-                  {item.id}
+                  {item.contractCode ?? item.id}
                 </td>
                 <td className="px-6 py-4">
                   <p className="text-sm font-semibold text-slate-900">{item.tenantName}</p>
@@ -325,7 +402,7 @@ export function ContractsPage({
       {/* Contract Detail Drawer */}
       {selected && (
         <Drawer
-          title={`Hợp đồng ${selected.id}`}
+          title={`Hợp đồng ${selected.contractCode ?? selected.id}`}
           subtitle={`${selected.tenantName} · Phòng ${selected.room} · Giường ${selected.bed}`}
           onClose={() => {
             setSelectedId(null);
@@ -562,7 +639,7 @@ export function ContractsPage({
                             </div>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {isImg && (doc.content || doc.url) && (
+                            {isImg && (doc.content || doc.url || !env.USE_MOCK) && (
                               <Button
                                 className="h-7 rounded-sm border border-slate-200 bg-white px-2 text-[11px] font-semibold text-brand-700 hover:bg-slate-50"
                                 onClick={() => setPreviewDoc(doc)}
@@ -570,24 +647,21 @@ export function ContractsPage({
                                 Xem ảnh
                               </Button>
                             )}
-                            {isPdf && (doc.content || doc.url) && (
-                              <a
-                                href={doc.content || doc.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
+                            {isPdf && (doc.content || doc.url || !env.USE_MOCK) && (
+                              <Button
                                 className="h-7 inline-flex items-center rounded-sm border border-slate-200 bg-white px-2 text-[11px] font-semibold text-brand-700 hover:bg-slate-50"
+                                onClick={() => void openOrDownloadAdminDoc(doc, false)}
                               >
                                 Mở PDF
-                              </a>
+                              </Button>
                             )}
-                            {(doc.content || doc.url) && (
-                              <a
-                                href={doc.content || doc.url}
-                                download={doc.name}
+                            {(doc.content || doc.url || !env.USE_MOCK) && (
+                              <Button
                                 className="h-7 inline-flex items-center rounded-sm border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                                onClick={() => void openOrDownloadAdminDoc(doc, true)}
                               >
                                 Tải về
-                              </a>
+                              </Button>
                             )}
                             <Button
                               className="h-7 rounded-sm border border-danger-200 bg-white px-2 text-[11px] font-semibold text-danger-600 hover:bg-danger-50"
@@ -805,7 +879,7 @@ export function ContractsPage({
       )}
 
       {/* Preview Modal for Images */}
-      {previewDoc && (
+      {previewDoc && selected && (
         <Modal
           title={previewDoc.name}
           description={`${CATEGORY_NAMES[previewDoc.category] || previewDoc.category} · ${formatFileSize(previewDoc.size)}`}
@@ -813,15 +887,20 @@ export function ContractsPage({
           wide
         >
           <div className="p-6 text-center">
-            {previewDoc.content || previewDoc.url ? (
-              <img
-                src={previewDoc.content || previewDoc.url}
+            <div className="flex min-h-40 items-center justify-center">
+              <AuthBlobImage
+                fallbackSrc={previewDoc.content}
+                fetcher={
+                  !env.USE_MOCK
+                    ? () => contractApi.getAdminDocumentContent(selected.id, previewDoc.id)
+                    : null
+                }
+                depsKey={`admin-contract-doc-${selected.id}-${previewDoc.id}`}
                 alt={previewDoc.name}
                 className="max-h-[70vh] mx-auto rounded-sm border border-slate-200 object-contain shadow-xs"
+                emptyLabel="Không có dữ liệu hình ảnh để hiển thị."
               />
-            ) : (
-              <p className="text-sm text-slate-500">Không có dữ liệu hình ảnh để hiển thị.</p>
-            )}
+            </div>
             <div className="mt-4 flex justify-center">
               <Button
                 className="h-9 rounded-sm border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"

@@ -1,5 +1,6 @@
 import { Icon } from "../common/index.ts";
 import { money } from "../../utils/formatters.ts";
+import type { VietQrInfo } from "../../types/invoice.ts";
 import { Card, type TenantInvoice } from "./tenantConstants.tsx";
 import { PaymentProofPanel } from "./PaymentProofPanel.tsx";
 
@@ -72,7 +73,12 @@ export function TenantInvoicesPage({
   onSubmitProof,
   showToast,
 }: {
-  invoices: (TenantInvoice & { paymentMethod?: string; proof?: { fileName: string; submittedAt: string } })[];
+  invoices: (TenantInvoice & {
+    invoiceCode?: string;
+    vietQr?: VietQrInfo;
+    paymentMethod?: string;
+    proof?: { fileName: string; submittedAt: string; dataUrl?: string; available?: boolean };
+  })[];
   onSubmitProof: (id: string, file: File) => Promise<void>;
   showToast: (message: string) => void;
 }) {
@@ -157,7 +163,7 @@ export function TenantInvoicesPage({
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="font-mono text-xs font-semibold text-brand-700">
-                        {inv.id}
+                        {inv.invoiceCode ?? inv.id}
                       </div>
                       <h2 className="mt-1 font-heading text-xl font-bold text-slate-950">
                         {inv.title}
@@ -249,7 +255,7 @@ export function TenantInvoicesPage({
                   <tr key={item.id}>
                     <td className="px-6 py-4">
                       <div className="font-mono text-sm font-semibold text-brand-700">
-                        {item.id}
+                        {item.invoiceCode ?? item.id}
                       </div>
                       <div className="mt-1 text-xs text-slate-500">
                         {item.title}
