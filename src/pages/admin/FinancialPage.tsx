@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
-import { Button, Drawer, Icon, Modal, PageHeader } from "../../components/common/index.ts";
+import { AuthBlobImage, Button, Drawer, Icon, Modal, PageHeader } from "../../components/common/index.ts";
 import { money } from "../../utils/formatters.ts";
 import type { Invoice, Ticket, FacilityExpense, FacilityExpenseCategory } from "../../types/index.ts";
 import { completionMonth, expenseMonth, reportForPeriod } from "../../utils/reportForPeriod.ts";
 import { createReportPdf, createReportSpreadsheet } from "../../utils/reportExport.ts";
 import fontUrl from "../../assets/NotoSans-Regular.ttf?url";
 import { env } from "../../config/env.ts";
+import { financialApi } from "../../services/api/financialApi.ts";
+import { useFinancialNetProfitReport } from "../../services/api/financialService.ts";
 import { card, th, rowCls, inputCls, Stat, Badge } from "./common.tsx";
 
 const categoryTones: Record<FacilityExpenseCategory, "brand" | "warning" | "slate"> = {
@@ -25,6 +27,7 @@ export function FinancialPage({
   onCreateExpense,
   onUpdateExpense,
   onDeleteExpense,
+  onDeleteExpenseReceipt,
   showToast,
 }: {
   records?: Invoice[];
@@ -35,6 +38,7 @@ export function FinancialPage({
   onCreateExpense: (expense: FacilityExpense) => Promise<void>;
   onUpdateExpense: (id: string, expense: FacilityExpense) => Promise<void>;
   onDeleteExpense: (id: string) => Promise<void>;
+  onDeleteExpenseReceipt?: (id: string) => Promise<void>;
   showToast?: (m: string) => void;
 }) {
   const records = propsRecords ?? propsInvoices ?? [];
@@ -57,8 +61,13 @@ export function FinancialPage({
   const [invoiceCode, setInvoiceCode] = useState("");
   const [note, setNote] = useState("");
   const [receiptImage, setReceiptImage] = useState("");
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [receiptError, setReceiptError] = useState("");
+
+  const { data: apiReport } = useFinancialNetProfitReport(period, {
+    enabled: !env.USE_MOCK && Boolean(period),
+  });
 
   const periodExpenses = expenses.filter(
     (expense) => !period || expenseMonth(expense.expenseDate) === period,
@@ -66,13 +75,49 @@ export function FinancialPage({
   const filteredExpenses = periodExpenses.filter(
     (expense) => categoryFilter === "Tất cả" || expense.category === categoryFilter,
   );
-  const report = reportForPeriod(records, tickets, expenses, period);
+  const localReport = reportForPeriod(records, tickets, expenses, period);
+  const report = apiReport
+    ? {
+        revenue: Number(apiReport.collectedRentRevenue ?? 0),
+        repairs: Number(apiReport.maintenancePartsCost ?? 0),
+        facility: Number(apiReport.facilityExpenseTotal ?? 0),
+        difference: Number(apiReport.estimatedNetProfit ?? 0),
+      }
+    : localReport;
   const categories = periodExpenses.reduce(
     (totals, expense) => ({ ...totals, [expense.category]: (totals[expense.category] ?? 0) + expense.amount }),
     { "Điện EVN": 0, "Nước": 0, "Internet": 0, "Lương nhân viên": 0, "Khác": 0 } satisfies Record<FacilityExpenseCategory, number>,
   );
-  const paid = records.filter((invoice) => invoice.status === "Đã thu" && invoice.billingPeriod === `${period}-01`);
-  const repairs = tickets.filter((ticket) => ticket.status === "Hoàn thành" && completionMonth(ticket.completedAt) === period);
+  const paidRows = apiReport
+    ? apiReport.paidInvoices.map((item) => ({
+        id: item.invoiceCode || item.invoiceId,
+        tenant: item.tenantName,
+        method: item.paymentMethod === "CASH" ? "Tiền mặt" : "Trực tuyến",
+        amount: Number(item.amount ?? 0),
+      }))
+    : records
+        .filter((invoice) => invoice.status === "Đã thu" && invoice.billingPeriod === `${period}-01`)
+        .map((invoice) => ({
+          id: invoice.invoiceCode ?? invoice.id,
+          tenant: invoice.tenant,
+          method: invoice.payment?.method ?? "—",
+          amount: invoice.payment?.amount ?? 0,
+        }));
+  const repairRows = apiReport
+    ? apiReport.completedMaintenanceTickets.map((item) => ({
+        id: item.ticketCode || item.ticketId,
+        title: item.title,
+        room: item.roomNumber,
+        cost: Number(item.partsCost ?? 0) as number | undefined,
+      }))
+    : tickets
+        .filter((ticket) => ticket.status === "Hoàn thành" && completionMonth(ticket.completedAt) === period)
+        .map((ticket) => ({
+          id: ticket.id,
+          title: ticket.title,
+          room: ticket.room,
+          cost: ticket.cost,
+        }));
 
   const handleCreateExpense = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,6 +143,7 @@ export function FinancialPage({
       expenseDate,
       invoiceCode: invoiceCode.trim() || undefined,
       receiptImage: receiptImage || undefined,
+      receiptFile: receiptFile ?? undefined,
       note: note.trim() || undefined,
       createdAt: editingExpense?.createdAt ?? new Date().toLocaleString("vi-VN"),
     };
@@ -117,11 +163,31 @@ export function FinancialPage({
     setInvoiceCode("");
     setNote("");
     setReceiptImage("");
+    setReceiptFile(null);
     showToast?.(`Đã ghi nhận hóa đơn ${category}: ${money(numAmount)}`);
   };
 
   const exportUnavailable = "Chưa thể tổng hợp: cần kỳ hóa đơn hợp lệ và thời điểm hoàn thành cùng vật tư của mọi phiếu hoàn thành.";
   const exportReport = async (format: "xlsx" | "pdf") => {
+    if (!env.USE_MOCK) {
+      try {
+        const blob = await financialApi.exportNetProfitReport(
+          period,
+          format === "xlsx" ? "XLSX" : "PDF",
+        );
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `thu-chi-${period}.${format}`;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast?.(`Đã xuất báo cáo thu – chi kỳ ${period} (${format.toUpperCase()}).`);
+        return;
+      } catch (error) {
+        showToast?.(error instanceof Error ? error.message : "Không thể xuất báo cáo từ máy chủ.");
+        return;
+      }
+    }
     if (!report) { showToast?.(exportUnavailable); return; }
     try {
       const data = { period, ...report, categories, demo: env.USE_MOCK };
@@ -194,7 +260,7 @@ export function FinancialPage({
           <Button
             label="Thêm chi phí"
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-brand-200 bg-brand-50 px-3 text-xs font-semibold text-brand-700 hover:bg-brand-100"
-            onClick={() => { receiptReadId.current++; setReceiptLoading(false); setEditingExpense(null); setCategory("Điện EVN"); setTitle(""); setAmount(""); setExpenseDate(new Date().toISOString().split("T")[0]); setInvoiceCode(""); setNote(""); setReceiptImage(""); setReceiptError(""); setModalOpen(true); }}
+            onClick={() => { receiptReadId.current++; setReceiptLoading(false); setEditingExpense(null); setCategory("Điện EVN"); setTitle(""); setAmount(""); setExpenseDate(new Date().toISOString().split("T")[0]); setInvoiceCode(""); setNote(""); setReceiptImage(""); setReceiptFile(null); setReceiptError(""); setModalOpen(true); }}
           >
             + Nhập hóa đơn tổng
           </Button>
@@ -295,7 +361,7 @@ export function FinancialPage({
                 </tr>
               </thead>
               <tbody>
-                {paid.map((invoice) => (
+                {paidRows.map((invoice) => (
                   <tr className={rowCls} key={invoice.id}>
                     <td className="px-6 py-4 font-mono text-sm text-brand-700">
                       {invoice.id}
@@ -304,10 +370,10 @@ export function FinancialPage({
                       {invoice.tenant}
                     </td>
                     <td className="px-6 py-4 text-sm text-slate-600">
-                      {invoice.payment?.method}
+                      {invoice.method}
                     </td>
                     <td className="px-6 py-4 text-right text-sm font-semibold text-success-600">
-                      {money(invoice.payment?.amount ?? 0)}
+                      {money(invoice.amount)}
                     </td>
                   </tr>
                 ))}
@@ -336,7 +402,7 @@ export function FinancialPage({
                 </tr>
               </thead>
               <tbody>
-                {repairs.map((ticket) => (
+                {repairRows.map((ticket) => (
                   <tr className={rowCls} key={ticket.id}>
                     <td className="px-6 py-4 font-mono text-sm text-brand-700">
                       {ticket.id}
@@ -352,7 +418,7 @@ export function FinancialPage({
                     </td>
                   </tr>
                 ))}
-                {repairs.length === 0 && (
+                {repairRows.length === 0 && (
                   <tr>
                     <td colSpan={4} className="px-6 py-8 text-center text-sm text-slate-500">
                       Chưa có phiếu sửa chữa nào phát sinh chi phí.
@@ -456,14 +522,19 @@ export function FinancialPage({
               <div className="flex items-center gap-3">
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/*,.pdf"
                   className="block w-full text-xs text-slate-500 file:mr-3 file:rounded-sm file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-brand-700 hover:file:bg-brand-100"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     const readId = ++receiptReadId.current;
                     setReceiptImage("");
+                    setReceiptFile(file ?? null);
                     setReceiptError("");
                     if (file) {
+                      if (!file.type.startsWith("image/")) {
+                        setReceiptLoading(false);
+                        return;
+                      }
                       setReceiptLoading(true);
                       const reader = new FileReader();
                       reader.onload = () => {
@@ -483,9 +554,9 @@ export function FinancialPage({
                     }
                   }}
                 />
-                {receiptImage && (
+                {(receiptImage || receiptFile) && (
                   <span className="shrink-0 text-xs font-semibold text-success-600">
-                    Đã đính kèm ảnh
+                    Đã đính kèm chứng từ
                   </span>
                 )}
               </div>
@@ -557,16 +628,46 @@ export function FinancialPage({
             ))}
           </dl>
 
-          {selectedExpense.receiptImage && (
+          {(selectedExpense.receiptImage || selectedExpense.receiptAvailable) && (
             <div className="mt-5">
-              <p className="mb-2 text-xs font-semibold text-slate-700">
-                Ảnh hóa đơn đối soát
-              </p>
-              <div className="overflow-hidden rounded-sm border border-slate-200">
-                <img
-                  src={selectedExpense.receiptImage}
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-xs font-semibold text-slate-700">
+                  Ảnh / Chứng từ hóa đơn đối soát
+                </p>
+                {onDeleteExpenseReceipt && selectedExpense.receiptAvailable && (
+                  <button
+                    type="button"
+                    className="text-xs font-semibold text-danger-600 hover:underline"
+                    onClick={async () => {
+                      try {
+                        await onDeleteExpenseReceipt(selectedExpense.id);
+                        setSelectedExpense({
+                          ...selectedExpense,
+                          receiptAvailable: false,
+                          receiptImage: undefined,
+                        });
+                        showToast?.("Đã xóa chứng từ đính kèm.");
+                      } catch (err) {
+                        showToast?.(err instanceof Error ? err.message : "Không thể xóa chứng từ.");
+                      }
+                    }}
+                  >
+                    Xóa chứng từ
+                  </button>
+                )}
+              </div>
+              <div className="flex min-h-40 items-center justify-center overflow-hidden rounded-sm border border-slate-200 bg-slate-50">
+                <AuthBlobImage
+                  fallbackSrc={selectedExpense.receiptImage}
+                  fetcher={
+                    !env.USE_MOCK && selectedExpense.receiptAvailable
+                      ? () => financialApi.getExpenseReceiptContent(selectedExpense.id)
+                      : null
+                  }
+                  depsKey={`expense-receipt-${selectedExpense.id}`}
                   alt="Ảnh hóa đơn đối soát"
                   className="max-h-60 w-full object-contain bg-slate-50"
+                  emptyLabel="Chứng từ chưa thể hiển thị trực tiếp."
                 />
               </div>
             </div>
@@ -584,6 +685,7 @@ export function FinancialPage({
               setInvoiceCode(selectedExpense.invoiceCode ?? "");
               setNote(selectedExpense.note ?? "");
               setReceiptImage(selectedExpense.receiptImage ?? "");
+              setReceiptFile(null);
               setReceiptError("");
               setSelectedExpense(null);
               setModalOpen(true);
