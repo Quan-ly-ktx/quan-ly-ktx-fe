@@ -10,6 +10,7 @@ import {
   toAdminViolationView,
   toPersonalViolation,
   toCreateViolationRequest,
+  toUpdateViolationRequest,
 } from "../utils/violationMapper.ts";
 import { toUiTenantNotification } from "../utils/notificationMapper.ts";
 import { NotificationsDrawer } from "../components/tenant/NotificationsDrawer.tsx";
@@ -45,6 +46,7 @@ describe("UI Mappers & Component Integration (aligned with KTX-55-56-58-59)", ()
     expect(uiTicket.status).toBe("Mới giao");
     expect(uiTicket.category).toBe("Nước");
     expect(uiTicket.room).toBe("P.101");
+    expect(uiTicket.ticketCode).toBe("TK-001");
     expect(uiTicket.cost).toBe(0);
 
     const req = toCreateIncidentRequest(uiTicket);
@@ -91,16 +93,39 @@ describe("UI Mappers & Component Integration (aligned with KTX-55-56-58-59)", ()
 
     const dto = {
       id: "v-1",
+      violationCode: "VP-001",
       tenantId: "t-1",
       tenantName: "Nguyễn Văn A",
+      tenantCode: "NT-001",
+      issuedByStaffName: "Quản lý KTX",
       occurredOn: "2026-12-10",
       violationType: "NOISE" as const,
       level: "WARNING" as const,
       note: "Gây ồn sau 23h",
       createdAt: "2026-12-10T10:05:00Z",
     };
-    expect(toAdminViolationView(dto).level).toBe("Cảnh cáo");
+    const adminView = toAdminViolationView(dto);
+    expect(adminView.level).toBe("Cảnh cáo");
+    expect(adminView.violationCode).toBe("VP-001");
+    expect(adminView.tenantCode).toBe("NT-001");
+    expect(adminView.issuedByStaffName).toBe("Quản lý KTX");
+    expect(adminView.occurredOn).toBe("2026-12-10");
     expect(toPersonalViolation(dto).type).toBe("Gây ồn");
+
+    const updateReq = toUpdateViolationRequest({
+      occurredOn: "2026-12-11",
+      type: "Vệ sinh",
+      level: "Phạt tiền",
+      fine: 150000,
+      note: "Cập nhật biên bản",
+    });
+    expect(updateReq).toEqual({
+      occurredOn: "2026-12-11",
+      violationType: "HYGIENE",
+      level: "FINE",
+      fineAmount: 150000,
+      note: "Cập nhật biên bản",
+    });
   });
 
   it("notificationMapper converts backend NotificationSummaryResponse and NotificationsDrawer handles read actions", () => {
