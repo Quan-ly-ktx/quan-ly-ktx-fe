@@ -3,7 +3,6 @@ import {
   Button,
   Icon,
   Modal,
-  PriorityPicker,
   PriorityTag,
   ViolationFields,
   QrCode,
@@ -80,9 +79,8 @@ function DispatchBody({
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [deadline, setDeadline] = useState("");
-  const [prio, setPrio] = useState<Priority | null>(null);
   const cur = open.find((t) => t.id === ticketId);
-  const prioValue = prio ?? cur?.priority ?? "Bình thường";
+  const prioValue = cur?.priority ?? "Bình thường";
 
   if (done)
     return (
@@ -115,7 +113,6 @@ function DispatchBody({
               }`}
               onClick={() => {
                 setTicketId(t.id);
-                setPrio(null);
               }}
             >
               <span>
@@ -132,8 +129,8 @@ function DispatchBody({
         </div>
       </div>
       <div>
-        <h3 className="mb-2 text-sm font-semibold text-slate-700">Mức độ ưu tiên</h3>
-        <PriorityPicker value={prioValue} onChange={setPrio} />
+        <h3 className="mb-2 text-sm font-semibold text-slate-700">Mức độ ưu tiên (theo phiếu báo)</h3>
+        <PriorityTag priority={prioValue} />
       </div>
       <div>
         <h3 className="mb-2 text-sm font-semibold text-slate-700">
@@ -416,6 +413,14 @@ function ReportBody({
           onClick={async () => {
             setSubmitError("");
             if (!env.USE_MOCK) {
+              const uuidRegex =
+                /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+              if (!uuidRegex.test(managerStaffId)) {
+                setSubmitError(
+                  "Không xác định được mã nhân viên lập biên bản. Vui lòng đăng nhập lại.",
+                );
+                return;
+              }
               try {
                 const isFine = level.trim().toLowerCase() === "phạt tiền";
                 await createViolation.mutateAsync(

@@ -1,5 +1,6 @@
 import type {
   CreateViolationRequest,
+  UpdateViolationRequest,
   ViolationLevel,
   ViolationRecord as ViolationApiRecord,
   ViolationType,
@@ -8,8 +9,14 @@ import type { PersonalViolation } from "../components/tenant/tenantConstants.tsx
 
 export type AdminViolationView = {
   id: string;
+  violationCode?: string;
   tenantId: string;
   tenantName: string;
+  tenantCode?: string;
+  tenantPhone?: string;
+  tenantIdCard?: string;
+  issuedByStaffName?: string;
+  occurredOn?: string;
   type: string;
   level: "Nhắc nhở" | "Cảnh cáo" | "Phạt tiền";
   fine?: number;
@@ -66,10 +73,17 @@ export function toApiViolationLevel(label: string): ViolationLevel {
 export function toAdminViolationView(dto: ViolationApiRecord): AdminViolationView {
   const apiType = dto.violationType ?? dto.type ?? "OTHER";
   const apiLevel = dto.level ?? dto.action ?? "REMINDER";
+  const rawOccurredOn = (dto.occurredOn ?? dto.occurredAt ?? "").slice(0, 10);
   return {
     id: dto.id,
+    violationCode: dto.violationCode || undefined,
     tenantId: dto.tenantId ?? "",
     tenantName: dto.tenantName ?? dto.tenantCode ?? dto.tenantId ?? "",
+    tenantCode: dto.tenantCode || undefined,
+    tenantPhone: dto.tenantPhone || undefined,
+    tenantIdCard: dto.tenantIdCard || undefined,
+    issuedByStaffName: dto.issuedByStaffName || undefined,
+    occurredOn: /^\d{4}-\d{2}-\d{2}$/.test(rawOccurredOn) ? rawOccurredOn : undefined,
     type: TYPE_FROM_API[apiType] ?? "Khác",
     level: LEVEL_FROM_API[apiLevel] ?? "Nhắc nhở",
     fine: dto.fineAmount,
@@ -109,6 +123,23 @@ export function toCreateViolationRequest(input: {
     issuedByStaffId: input.issuedByStaffId,
     occurredOn: input.occurredOn.slice(0, 10),
     violationType: toApiViolationType(input.type),
+    level,
+    fineAmount: level === "FINE" ? input.fine : undefined,
+    note: input.note,
+  };
+}
+
+export function toUpdateViolationRequest(input: {
+  occurredOn?: string;
+  type?: string;
+  level?: string;
+  fine?: number;
+  note?: string;
+}): UpdateViolationRequest {
+  const level = input.level ? toApiViolationLevel(input.level) : undefined;
+  return {
+    occurredOn: input.occurredOn ? input.occurredOn.slice(0, 10) : undefined,
+    violationType: input.type ? toApiViolationType(input.type) : undefined,
     level,
     fineAmount: level === "FINE" ? input.fine : undefined,
     note: input.note,

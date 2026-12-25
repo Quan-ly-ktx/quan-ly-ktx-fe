@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Button, Icon } from "../../components/common/index.ts";
 import type { Ticket } from "../../types/incident.ts";
 import { env } from "../../config/env.ts";
+import { useTechnicianTicket } from "../../services/api/incidentService.ts";
+import { toUiTicket } from "../../utils/incidentMapper.ts";
 import {
   initialNotices,
   type Notice,
@@ -57,7 +59,14 @@ export function TechnicianApp({
   const assignedTickets = staffId
     ? tickets.filter((ticket) => !ticket.assigneeStaffId || ticket.assigneeStaffId === staffId)
     : tickets;
-  const selected = assignedTickets.find((ticket) => ticket.id === selectedId) ?? null;
+  const selectedSummary = assignedTickets.find((ticket) => ticket.id === selectedId) ?? null;
+  const { data: selectedDetail } = useTechnicianTicket(selectedSummary?.id, {
+    enabled: !env.USE_MOCK && Boolean(selectedSummary?.id),
+  });
+  const selected =
+    selectedSummary && selectedDetail && !env.USE_MOCK
+      ? toUiTicket(selectedDetail)
+      : selectedSummary;
 
   return (
     <div className="min-h-[100dvh] bg-slate-100 md:py-6">
@@ -69,18 +78,24 @@ export function TechnicianApp({
             onComplete={async (patch) => {
               try {
                 await onUpdate(selected.id, { ...patch, status: "Hoàn thành" });
-                showToast(`Đã hoàn thành ${selected.id}`);
+                showToast(`Đã hoàn thành ${selected.ticketCode || selected.id}`);
                 setSelectedId(null);
-              } catch {
-                throw new Error("Không thể hoàn thành phiếu. Vui lòng thử lại.");
+              } catch (err) {
+                throw err instanceof Error && err.message
+                  ? err
+                  : new Error("Không thể hoàn thành phiếu. Vui lòng thử lại.");
               }
             }}
             onStart={async () => {
               try {
                 await onUpdate(selected.id, { status: "Đang xử lý" });
-                showToast(`Đã bắt đầu xử lý ${selected.id}`);
-              } catch {
-                showToast("Không thể bắt đầu xử lý. Vui lòng thử lại.");
+                showToast(`Đã bắt đầu xử lý ${selected.ticketCode || selected.id}`);
+              } catch (err) {
+                showToast(
+                  err instanceof Error && err.message
+                    ? err.message
+                    : "Không thể bắt đầu xử lý. Vui lòng thử lại.",
+                );
               }
             }}
             ticket={selected}

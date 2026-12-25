@@ -2,7 +2,11 @@ import { useState } from "react";
 import { Button, Icon, PriorityTag } from "../common/index.ts";
 import { money } from "../../utils/formatters.ts";
 import type { Ticket } from "../../types/index.ts";
+import { env } from "../../config/env.ts";
 import { statusStyle, where } from "./technicianConstants.ts";
+
+const isDisplayableImageUrl = (src?: string): boolean =>
+  Boolean(src && /^(https?:\/\/|data:|blob:|\/)/i.test(src.trim()));
 
 // Convert file to data URL for completion photo
 const readIncidentImage = (file: File): Promise<string> =>
@@ -46,7 +50,7 @@ export function TicketDetailPage({
           <Icon name="chevron" className="size-6 rotate-180" />
         </Button>
         <div className="min-w-0 flex-1">
-          <div className="font-mono text-xs text-slate-500">{ticket.id}</div>
+          <div className="font-mono text-xs text-slate-500">{ticket.ticketCode || ticket.id}</div>
           <div className="truncate text-sm font-bold text-slate-900">
             Chi tiết công việc
           </div>
@@ -67,14 +71,16 @@ export function TicketDetailPage({
             <span className="rounded-sm bg-slate-900 px-2 py-0.5 font-mono text-xs font-medium text-white">
               {where(ticket)}
             </span>
-            <span className="font-mono text-slate-500">{ticket.id}</span>
+            <span className="font-mono text-slate-500">{ticket.ticketCode || ticket.id}</span>
           </div>
           <h2 className="mt-4 font-heading text-xl font-bold leading-snug text-slate-950">
             {ticket.title}
           </h2>
-          <p className="mt-2 text-sm leading-6 text-slate-600">
-            {ticket.description}
-          </p>
+          {ticket.description && (
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              {ticket.description}
+            </p>
+          )}
 
           <div className="mt-4 grid gap-3">
             <div className="flex items-center gap-3 rounded-sm bg-slate-50 p-2.5">
@@ -101,13 +107,19 @@ export function TicketDetailPage({
               <div>
                 <div className="text-xs text-slate-500">Hạn xử lý</div>
                 <div className="text-sm font-semibold text-slate-800">
-                  {ticket.deadline}
+                  {ticket.deadline || "Chưa đặt hạn"}
                 </div>
               </div>
             </div>
           </div>
 
-          {ticket.scenePhoto && <img src={ticket.scenePhoto} alt="Ảnh hiện trường" className="mt-3 max-h-64 rounded-sm object-contain" />}
+          {isDisplayableImageUrl(ticket.scenePhoto) ? (
+            <img src={ticket.scenePhoto} alt="Ảnh hiện trường" className="mt-3 max-h-64 rounded-sm object-contain" />
+          ) : ticket.scenePhoto ? (
+            <p className="mt-3 text-xs text-slate-500">
+              Đã đính kèm ảnh hiện trường (<span className="font-mono">{ticket.scenePhoto}</span>).
+            </p>
+          ) : null}
         </div>
 
         <div className="rounded-sm border border-slate-200 bg-white p-4 shadow-xs">
@@ -170,16 +182,23 @@ export function TicketDetailPage({
             className="space-y-4 rounded-sm border border-slate-200 bg-white p-4 shadow-xs"
             onSubmit={async (event) => {
               event.preventDefault();
-              if (!note.trim() || !photo || pending) {
-                setErrorMsg("Vui lòng nhập kết quả và chọn ảnh nghiệm thu."); return;
+              if (!note.trim() || (env.USE_MOCK && !photo) || pending) {
+                setErrorMsg(
+                  env.USE_MOCK
+                    ? "Vui lòng nhập kết quả và chọn ảnh nghiệm thu."
+                    : "Vui lòng nhập mô tả kết quả xử lý.",
+                );
+                return;
               }
               const lines = parts.map((part) => ({ name: part.name.trim(), quantity: Number(part.quantity), unitCost: Number(part.unitPrice) }));
               if (lines.some((part, index) => !part.name || !parts[index].quantity || !parts[index].unitPrice || !Number.isSafeInteger(part.quantity) || part.quantity <= 0 || !Number.isSafeInteger(part.unitCost) || part.unitCost < 0 || !Number.isSafeInteger(part.quantity * part.unitCost)) || !Number.isSafeInteger(total)) {
                 setErrorMsg("Vật tư cần tên, số lượng nguyên dương và đơn giá nguyên không âm."); return;
               }
+              setErrorMsg("");
               setPending(true);
               try {
-                const completionPhoto = await readIncidentImage(photo);
+                const completionPhoto =
+                  env.USE_MOCK && photo ? await readIncidentImage(photo) : undefined;
                 await onComplete({ resolution: note.trim(), completionPhoto, parts: lines, cost: total, completedAt: new Date().toISOString() });
               } catch (error) {
                 setErrorMsg(error instanceof Error ? error.message : "Không thể hoàn thành phiếu.");
@@ -227,7 +246,8 @@ export function TicketDetailPage({
               <button type="button" className="text-sm font-semibold text-brand-600" onClick={() => setParts([...parts, { name: "", quantity: "", unitPrice: "" }])}>Thêm vật tư</button>
               <p className="text-sm font-bold tabular-nums text-slate-900">Tổng vật tư: {money(total)}</p>
             </fieldset>
-            <label className="block text-sm font-semibold">Ảnh nghiệm thu
+            <label className="block text-sm font-semibold">
+              {env.USE_MOCK ? "Ảnh nghiệm thu" : "Ảnh nghiệm thu (tùy chọn)"}
               <input type="file" accept="image/*" className="mt-2 block w-full text-sm" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} />
             </label>
 
@@ -256,7 +276,13 @@ export function TicketDetailPage({
             <p className="mt-2 text-sm leading-6 text-slate-700">
               {ticket.resolution}
             </p>
-            {ticket.completionPhoto && <img src={ticket.completionPhoto} alt="Ảnh nghiệm thu" className="mt-3 max-h-64 rounded-sm object-contain" />}
+            {isDisplayableImageUrl(ticket.completionPhoto) ? (
+              <img src={ticket.completionPhoto} alt="Ảnh nghiệm thu" className="mt-3 max-h-64 rounded-sm object-contain" />
+            ) : ticket.completionPhoto ? (
+              <p className="mt-3 text-xs text-slate-500">
+                Đã đính kèm ảnh nghiệm thu (<span className="font-mono">{ticket.completionPhoto}</span>).
+              </p>
+            ) : null}
             {ticket.parts?.map((part, index) => <p key={index} className="mt-1 text-sm">{part.name} · {part.quantity} × {money(part.unitCost)}</p>)}
             <div className="mt-3 flex justify-between border-t border-success-100 pt-3 text-sm">
               <span className="text-slate-500">Chi phí vật tư</span>

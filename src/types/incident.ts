@@ -14,6 +14,7 @@ export type TicketPart = { name: string; quantity: number; unitCost: number };
 
 export type Ticket = {
   id: string;
+  ticketCode?: string;
   reporterTenantId: string;
   roomId: string;
   bedId?: string;

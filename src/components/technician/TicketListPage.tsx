@@ -31,7 +31,7 @@ export function TicketListPage({
     .filter(
       (ticket) =>
         !q ||
-        `${ticket.title} ${ticket.id} ${ticket.room} ${ticket.bed ?? ""}`
+        `${ticket.title} ${ticket.ticketCode ?? ""} ${ticket.id} ${ticket.room} ${ticket.bed ?? ""}`
           .toLowerCase()
           .includes(q),
     )
@@ -170,9 +170,9 @@ export function TicketListPage({
                   <div className="mt-2 flex items-center justify-between gap-3 text-sm text-slate-500">
                     <span className="flex items-center gap-1">
                       <Icon name="clock" className="size-4" />
-                      {ticket.deadline}
+                      {ticket.deadline || "Chưa đặt hạn"}
                     </span>
-                    <span className="font-mono text-xs">{ticket.id}</span>
+                    <span className="font-mono text-xs">{ticket.ticketCode || ticket.id}</span>
                   </div>
                 </button>
                 {ticket.status !== "Hoàn thành" && (
@@ -184,7 +184,7 @@ export function TicketListPage({
                           try {
                             await onUpdateTicket(ticket.id, { status: "Đang xử lý" });
                             onSelectTicket(ticket.id);
-                            showToast(`Đã nhận ${ticket.id} và bắt đầu xử lý`);
+                            showToast(`Đã nhận ${ticket.ticketCode || ticket.id} và bắt đầu xử lý`);
                           } catch {
                             showToast("Không thể bắt đầu xử lý. Vui lòng thử lại.");
                           }

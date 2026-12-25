@@ -49,7 +49,6 @@ import { contractApi } from "./services/api/contractApi.ts";
 import { toUiContract } from "./utils/contractMapper.ts";
 import { incidentApi } from "./services/api/incidentApi.ts";
 import {
-  toApiIncidentPriority,
   toCreateIncidentRequest,
   toUiTicket,
 } from "./utils/incidentMapper.ts";
@@ -72,6 +71,22 @@ const roleMap: Record<string, Role> = {
   MANAGER: "manager",
   TECHNICIAN: "technician",
   TENANT: "tenant",
+};
+
+const toDeadlineInstant = (deadline?: string): string | undefined => {
+  if (!deadline?.trim()) return undefined;
+  const ddmmyyyy = deadline.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (ddmmyyyy) {
+    const [, day, month, year] = ddmmyyyy;
+    return new Date(Number(year), Number(month) - 1, Number(day), 23, 59, 59).toISOString();
+  }
+  const yyyymmdd = deadline.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (yyyymmdd) {
+    const [, year, month, day] = yyyymmdd;
+    return new Date(Number(year), Number(month) - 1, Number(day), 23, 59, 59).toISOString();
+  }
+  const parsed = new Date(deadline);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
 };
 
 export default function App() {
@@ -233,7 +248,7 @@ export default function App() {
   const handleAssignTicket = async (
     id: string,
     tech?: string,
-    priority?: Priority,
+    _priority?: Priority,
     deadline?: string,
   ) => {
     const ticket = tickets.find((item) => item.id === id);
@@ -241,14 +256,23 @@ export default function App() {
       throw new Error("Phiếu không còn có thể phân công");
     if (!tech) throw new Error("Vui lòng chọn kỹ thuật viên");
     if (!env.USE_MOCK) {
-      await incidentApi.assignIncident(id, {
-        assigneeStaffId: tech,
-        technicianId: tech,
-        priority: priority ? toApiIncidentPriority(priority) : undefined,
-        dueDate: deadline || undefined,
-      });
+      const deadlineAt = toDeadlineInstant(deadline);
+      if (ticket.status === "Chưa phân công" || ticket.status === "Mới giao") {
+        await incidentApi.assignIncident(id, {
+          assigneeStaffId: tech,
+        });
+        if (deadlineAt) {
+          await incidentApi.updateAdminTicket(id, { deadlineAt });
+        }
+      } else {
+        await incidentApi.updateAdminTicket(id, {
+          assigneeStaffId: tech,
+          ...(deadlineAt ? { deadlineAt } : {}),
+        });
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["admin-incidents"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-incident", id] }),
         queryClient.invalidateQueries({ queryKey: ["technician-incidents"] }),
         queryClient.invalidateQueries({ queryKey: ["tenant-incidents"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] }),
@@ -377,9 +401,13 @@ export default function App() {
               if (patch.status === "Đang xử lý") {
                 await incidentApi.startIncident(id, { note: patch.resolution });
               } else if (patch.status === "Hoàn thành") {
+                const safeCompletionImage =
+                  patch.completionPhoto && !patch.completionPhoto.startsWith("data:")
+                    ? patch.completionPhoto
+                    : undefined;
                 await incidentApi.completeIncident(id, {
                   resolutionNote: patch.resolution ?? "Đã hoàn thành xử lý",
-                  completionImages: patch.completionPhoto ? [patch.completionPhoto] : undefined,
+                  completionImages: safeCompletionImage ? [safeCompletionImage] : undefined,
                   parts: (patch.parts ?? []).map((p) => ({
                     name: p.name,
                     quantity: p.quantity,
@@ -389,7 +417,9 @@ export default function App() {
               }
               await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ["technician-incidents"] }),
+                queryClient.invalidateQueries({ queryKey: ["technician-incident", id] }),
                 queryClient.invalidateQueries({ queryKey: ["admin-incidents"] }),
+                queryClient.invalidateQueries({ queryKey: ["admin-incident", id] }),
                 queryClient.invalidateQueries({ queryKey: ["tenant-incidents"] }),
                 queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] }),
               ]);
@@ -688,7 +718,11 @@ export default function App() {
               tickets={tickets}
               tenants={tenants}
               onAssign={handleAssignTicket}
-              managerStaffId={currentUser?.staffId ?? "mgr-1"}
+              managerStaffId={
+                currentUser?.staffId ??
+                profile?.staffProfile?.id ??
+                (env.USE_MOCK ? "mgr-1" : "")
+              }
               showToast={showToast}
             />
           )}
@@ -710,7 +744,11 @@ export default function App() {
           onClose={() => setQuick(null)}
           tenants={tenants}
           rooms={roomMatrix}
-          managerStaffId={currentUser?.staffId ?? "mgr-1"}
+          managerStaffId={
+            currentUser?.staffId ??
+            profile?.staffProfile?.id ??
+            (env.USE_MOCK ? "mgr-1" : "")
+          }
         />
       )}
 
