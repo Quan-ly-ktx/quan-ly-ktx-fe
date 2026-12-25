@@ -1,24 +1,31 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   Button,
   Drawer,
   Icon,
   Modal,
   PageHeader,
-  PriorityPicker,
   PriorityTag,
 } from "../../components/common/index.ts";
 import { money } from "../../utils/formatters.ts";
 import type { Priority, Ticket } from "../../types/index.ts";
 import { card, th, rowCls, inputCls, Badge, type Toast } from "./common.tsx";
 import { useTechnicians } from "../../services/api/userService.ts";
-import { useAdminViolations, useCreateViolation } from "../../services/api/violationService.ts";
+import { useAdminTicket } from "../../services/api/incidentService.ts";
+import {
+  useAdminViolation,
+  useAdminViolations,
+  useCreateViolation,
+  useDeleteViolation,
+  useUpdateViolation,
+} from "../../services/api/violationService.ts";
+import { toUiTicket } from "../../utils/incidentMapper.ts";
 import {
   toAdminViolationView,
   toCreateViolationRequest,
+  toUpdateViolationRequest,
   type AdminViolationView,
 } from "../../utils/violationMapper.ts";
-import type { TechnicianResponse } from "../../types/technician.ts";
 import type { TenantRecord } from "../../types/tenant.ts";
 import { env } from "../../config/env.ts";
 
@@ -26,21 +33,26 @@ type IncidentViolation = AdminViolationView;
 
 const violationTypes = ["Về muộn", "Gây ồn", "Vệ sinh", "Khách ngoài", "Hút thuốc / cháy nổ", "Khác"];
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const isDisplayableImageUrl = (src?: string): boolean =>
+  Boolean(src && /^(https?:\/\/|data:|blob:|\/)/i.test(src.trim()));
+
 const lvlTone = (l: IncidentViolation["level"]) =>
   l === "Phạt tiền" ? "danger" : l === "Cảnh cáo" ? "warning" : "slate";
 
 // Mock incident store (only used when USE_MOCK=true)
 const getViolations = () => [] as IncidentViolation[];
 const recordViolation = (_tenant: TenantRecord, _data: Partial<IncidentViolation>) => {};
-const parseDeadlineToDateInput = (d?: string): string => {
-  if (!d) return new Date().toISOString().split("T")[0];
+const parseDeadlineToDateInput = (d?: string, fallback?: string): string => {
+  if (!d) return fallback ?? "";
   const parts = d.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   if (parts) {
     const [, day, month, year] = parts;
     return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
   }
   if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
-  return new Date().toISOString().split("T")[0];
+  return fallback ?? "";
 };
 
 const formatDateInputToDisplay = (d: string): string => {
@@ -58,7 +70,7 @@ export function IncidentsPage({
   onAssign,
   showToast,
   tenants,
-  managerStaffId = "mgr-1",
+  managerStaffId = "",
 }: Toast & {
   tickets: Ticket[];
   onAssign: (id: string, tech?: string, priority?: Priority, deadline?: string) => Promise<void>;
@@ -66,16 +78,45 @@ export function IncidentsPage({
   managerStaffId?: string;
 }) {
   const [ticket, setTicket] = useState<Ticket | null>(null);
-  const [dispatchTech, setDispatchTech] = useState("");
-  const [dispatchPriority, setDispatchPriority] = useState<Priority>("Bình thường");
-  const [dispatchDeadline, setDispatchDeadline] = useState("");
-  const { data: technicians = [], isLoading: techLoading } = useTechnicians({ active: true });
+  const [dispatchTechDraft, setDispatchTechDraft] = useState<string | null>(null);
+  const [dispatchDeadlineDraft, setDispatchDeadlineDraft] = useState<string | null>(null);
+  const [assignPending, setAssignPending] = useState(false);
+  const [todayDateInput] = useState(() => new Date().toISOString().split("T")[0]);
+  const { data: technicians = [] } = useTechnicians({ active: true });
   const activeTechnicians = technicians.filter((t) => t.active);
+  const { data: ticketDetail, isFetching: ticketDetailLoading } = useAdminTicket(
+    ticket?.id,
+    { enabled: !env.USE_MOCK && Boolean(ticket?.id) },
+  );
+  const activeTicket =
+    ticket && ticketDetail && !env.USE_MOCK ? toUiTicket(ticketDetail) : ticket;
+  const dispatchTech = dispatchTechDraft ?? activeTicket?.assigneeStaffId ?? "";
+  const dispatchDeadline =
+    dispatchDeadlineDraft ?? parseDeadlineToDateInput(activeTicket?.deadline, todayDateInput);
+
   const [previewPhoto, setPreviewPhoto] = useState<{ url: string; title: string } | null>(null);
   const [viol, setViol] = useState<IncidentViolation | null>(null);
+  const [editingViol, setEditingViol] = useState(false);
+  const [confirmDeleteViol, setConfirmDeleteViol] = useState(false);
+  const [editViolForm, setEditViolForm] = useState({
+    date: "",
+    type: "Về muộn",
+    level: "Nhắc nhở",
+    fine: "",
+    note: "",
+  });
   const [tab, setTab] = useState<"repair" | "discipline">("repair");
   const { data: adminViolationsData } = useAdminViolations(undefined, { enabled: !env.USE_MOCK });
+  const { data: violDetail, isFetching: violDetailLoading } = useAdminViolation(
+    viol?.id,
+    { enabled: !env.USE_MOCK && Boolean(viol?.id) },
+  );
+  const activeViol =
+    viol && violDetail && !env.USE_MOCK ? toAdminViolationView(violDetail) : viol;
+
   const createViolationMutation = useCreateViolation();
+  const updateViolationMutation = useUpdateViolation();
+  const deleteViolationMutation = useDeleteViolation();
   const [mockViolations, setMockViolations] = useState<IncidentViolation[]>(() => env.USE_MOCK ? getViolations() : []);
   const violations: IncidentViolation[] = env.USE_MOCK
     ? mockViolations
@@ -114,6 +155,10 @@ export function IncidentsPage({
       showToast("Vui lòng nhập số tiền phạt");
       return;
     }
+    if (!env.USE_MOCK && !UUID_RE.test(managerStaffId)) {
+      showToast("Không xác định được mã nhân viên lập biên bản. Vui lòng đăng nhập lại.");
+      return;
+    }
     try {
       if (env.USE_MOCK) {
         recordViolation(tenant, { type: form.type, note: form.note, date: formatDateInputToDisplay(form.date), level: form.level as IncidentViolation["level"], fine: isFine ? Number(form.fine) : undefined });
@@ -145,6 +190,48 @@ export function IncidentsPage({
       note: "",
     });
     showToast("Đã ghi nhận vi phạm và tạo thông báo cá nhân.");
+  };
+
+  const submitEditViolation = async () => {
+    if (!activeViol || !editViolForm.date) {
+      showToast("Vui lòng chọn ngày xảy ra.");
+      return;
+    }
+    const isFine = editViolForm.level.trim().toLowerCase() === "phạt tiền";
+    if (isFine && (!Number.isSafeInteger(Number(editViolForm.fine)) || Number(editViolForm.fine) <= 0)) {
+      showToast("Vui lòng nhập số tiền phạt hợp lệ.");
+      return;
+    }
+    try {
+      const updated = await updateViolationMutation.mutateAsync({
+        id: activeViol.id,
+        payload: toUpdateViolationRequest({
+          occurredOn: editViolForm.date,
+          type: editViolForm.type,
+          level: editViolForm.level,
+          fine: isFine ? Number(editViolForm.fine) : undefined,
+          note: editViolForm.note,
+        }),
+      });
+      setViol(toAdminViolationView(updated));
+      setEditingViol(false);
+      showToast("Đã cập nhật biên bản vi phạm.");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Không thể cập nhật biên bản vi phạm.");
+    }
+  };
+
+  const handleDeleteViolation = async () => {
+    if (!activeViol) return;
+    try {
+      await deleteViolationMutation.mutateAsync(activeViol.id);
+      setViol(null);
+      setEditingViol(false);
+      setConfirmDeleteViol(false);
+      showToast("Đã xóa biên bản vi phạm.");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Không thể xóa biên bản vi phạm.");
+    }
   };
 
   return (
@@ -212,44 +299,51 @@ export function IncidentsPage({
               </tr>
             </thead>
             <tbody>
-              {tickets.map((t) => (
-                <tr
-                  key={t.id}
-                  className={`${rowCls} cursor-pointer`}
-                  onClick={() => {
-                    setTicket(t);
-                    setDispatchTech(t.assigneeStaffId || "");
-                    setDispatchPriority(t.priority);
-                    setDispatchDeadline(parseDeadlineToDateInput(t.deadline));
-                  }}
-                >
-                  <td className="px-6 py-4 font-mono text-sm font-medium text-brand-700">
-                    {t.id}
-                  </td>
-                  <td className="px-6 py-4">
-                    <p className="text-sm font-semibold text-slate-900">
-                      {t.title}
-                    </p>
-                    <p className="font-mono text-xs text-slate-500">
-                      {t.room} · {t.createdAt}
-                    </p>
-                  </td>
-                  <td className="px-6 py-4">
-                    <PriorityTag priority={t.priority} />
-                  </td>
-                  <td className="px-6 py-4 text-sm text-slate-600">
-                    {t.reporter}
-                  </td>
-                  <td className="px-6 py-4 text-sm text-slate-600">
-                    {t.assignee ?? (
-                      <span className="text-warning-600">Chưa phân công</span>
-                    )}
-                  </td>
-                  <td className="px-6 py-4">
-                    <Badge tone={stTone(t.status)}>{t.status}</Badge>
+              {tickets.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-6 py-8 text-center text-sm text-slate-500">
+                    Chưa có phiếu sự cố nào.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                tickets.map((t) => (
+                  <tr
+                    key={t.id}
+                    className={`${rowCls} cursor-pointer`}
+                    onClick={() => {
+                      setTicket(t);
+                      setDispatchTechDraft(null);
+                      setDispatchDeadlineDraft(null);
+                    }}
+                  >
+                    <td className="px-6 py-4 font-mono text-sm font-medium text-brand-700">
+                      {t.ticketCode || t.id}
+                    </td>
+                    <td className="px-6 py-4">
+                      <p className="text-sm font-semibold text-slate-900">
+                        {t.title}
+                      </p>
+                      <p className="font-mono text-xs text-slate-500">
+                        {t.room} · {t.createdAt}
+                      </p>
+                    </td>
+                    <td className="px-6 py-4">
+                      <PriorityTag priority={t.priority} />
+                    </td>
+                    <td className="px-6 py-4 text-sm text-slate-600">
+                      {t.reporter}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-slate-600">
+                      {t.assignee ?? (
+                        <span className="text-warning-600">Chưa phân công</span>
+                      )}
+                    </td>
+                    <td className="px-6 py-4">
+                      <Badge tone={stTone(t.status)}>{t.status}</Badge>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </section>
@@ -266,62 +360,80 @@ export function IncidentsPage({
               </tr>
             </thead>
             <tbody>
-              {violations.map((v) => (
-                <tr
-                  key={v.id}
-                  className={`${rowCls} cursor-pointer`}
-                  onClick={() => setViol(v)}
-                >
-                  <td className="px-6 py-4 font-mono text-sm font-medium text-brand-700">
-                    {v.id}
-                  </td>
-                  <td className="px-6 py-4">
-                    <p className="text-sm font-semibold text-slate-900">
-                      {v.tenant ?? v.tenantName}
-                    </p>
-                    <p className="font-mono text-xs text-slate-500">{v.room ?? ""}</p>
-                  </td>
-                  <td className="max-w-xs px-6 py-4">
-                    <p className="text-sm font-medium text-slate-800">
-                      {v.type}
-                    </p>
-                    <p className="text-xs text-slate-500">{v.note}</p>
-                  </td>
-                  <td className="px-6 py-4 text-sm text-slate-600">{v.date}</td>
-                  <td className="px-6 py-4">
-                    <Badge tone={lvlTone(v.level)}>
-                      {v.level}
-                      {v.fine ? ` · ${money(v.fine)}` : ""}
-                    </Badge>
+              {violations.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-6 py-8 text-center text-sm text-slate-500">
+                    Chưa có hồ sơ vi phạm nào.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                violations.map((v) => (
+                  <tr
+                    key={v.id}
+                    className={`${rowCls} cursor-pointer`}
+                    onClick={() => {
+                      setViol(v);
+                      setEditingViol(false);
+                      setConfirmDeleteViol(false);
+                    }}
+                  >
+                    <td className="px-6 py-4 font-mono text-sm font-medium text-brand-700">
+                      {v.violationCode || v.id}
+                    </td>
+                    <td className="px-6 py-4">
+                      <p className="text-sm font-semibold text-slate-900">
+                        {v.tenantName}
+                      </p>
+                      <p className="font-mono text-xs text-slate-500">
+                        {v.tenantCode || v.tenantPhone || ""}
+                      </p>
+                    </td>
+                    <td className="max-w-xs px-6 py-4">
+                      <p className="text-sm font-medium text-slate-800">
+                        {v.type}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {v.note || (v.issuedByStaffName ? `Người lập: ${v.issuedByStaffName}` : "")}
+                      </p>
+                    </td>
+                    <td className="px-6 py-4 text-sm text-slate-600">{v.date}</td>
+                    <td className="px-6 py-4">
+                      <Badge tone={lvlTone(v.level)}>
+                        {v.level}
+                        {v.fine ? ` · ${money(v.fine)}` : ""}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </section>
       )}
 
-      {ticket && (
+      {activeTicket && (
         <Drawer
-          title={ticket.title}
-          subtitle={`${ticket.id} · Phòng ${ticket.room}${ticket.bed ? ` · Giường ${ticket.bed}` : ""}`}
+          title={activeTicket.title}
+          subtitle={`${activeTicket.ticketCode || activeTicket.id} · Phòng ${activeTicket.room}${activeTicket.bed ? ` · Giường ${activeTicket.bed}` : ""}`}
           onClose={() => setTicket(null)}
         >
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={stTone(ticket.status)}>{ticket.status}</Badge>
-            <PriorityTag priority={ticket.priority} />
+            <Badge tone={stTone(activeTicket.status)}>{activeTicket.status}</Badge>
+            <PriorityTag priority={activeTicket.priority} />
           </div>
           <p className="mt-4 rounded-sm bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
-            {ticket.description}
+            {ticketDetailLoading && !activeTicket.description
+              ? "Đang tải mô tả chi tiết..."
+              : activeTicket.description || "Không có mô tả chi tiết."}
           </p>
           <dl className="mt-4 divide-y divide-slate-100 rounded-sm border border-slate-200 text-xs">
             {[
-              ["Người báo", `${ticket.reporter} · ${ticket.phone}`],
-              ["Vị trí", `Phòng ${ticket.room}${ticket.bed ? ` · Giường ${ticket.bed}` : ""}`],
-              ["Hạng mục", ticket.category],
-              ["Thời gian báo", ticket.createdAt],
-              ["Hạn xử lý", ticket.deadline || "Chưa đặt hạn"],
-              ["Kỹ thuật viên", ticket.assignee ?? "Chưa phân công"],
+              ["Người báo", `${activeTicket.reporter}${activeTicket.phone ? ` · ${activeTicket.phone}` : ""}`],
+              ["Vị trí", `Phòng ${activeTicket.room}${activeTicket.bed ? ` · Giường ${activeTicket.bed}` : ""}`],
+              ["Hạng mục", activeTicket.category],
+              ["Thời gian báo", activeTicket.createdAt],
+              ["Hạn xử lý", activeTicket.deadline || "Chưa đặt hạn"],
+              ["Kỹ thuật viên", activeTicket.assignee ?? "Chưa phân công"],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-4 px-3 py-2.5">
                 <dt className="text-slate-500">{k}</dt>
@@ -334,18 +446,18 @@ export function IncidentsPage({
           <div className="mt-4 rounded-sm border border-slate-200 bg-white p-3.5 shadow-xs">
             <div className="flex items-center justify-between mb-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">Ảnh hiện trường sự cố</h4>
-              {ticket.scenePhoto && (
+              {isDisplayableImageUrl(activeTicket.scenePhoto) && (
                 <span className="text-[11px] text-brand-600 font-medium">Bấm ảnh để phóng to</span>
               )}
             </div>
-            {ticket.scenePhoto ? (
+            {isDisplayableImageUrl(activeTicket.scenePhoto) ? (
               <button
                 type="button"
                 className="group relative block w-full overflow-hidden rounded-sm border border-slate-200 bg-slate-100 hover:border-brand-500 transition-colors"
-                onClick={() => setPreviewPhoto({ url: ticket.scenePhoto!, title: `Ảnh hiện trường: ${ticket.title} (${ticket.id})` })}
+                onClick={() => setPreviewPhoto({ url: activeTicket.scenePhoto!, title: `Ảnh hiện trường: ${activeTicket.title} (${activeTicket.ticketCode || activeTicket.id})` })}
               >
                 <img
-                  src={ticket.scenePhoto}
+                  src={activeTicket.scenePhoto}
                   alt="Ảnh hiện trường"
                   className="max-h-44 w-full object-contain mx-auto transition-transform group-hover:scale-105"
                 />
@@ -353,27 +465,31 @@ export function IncidentsPage({
                   Xem ảnh lớn
                 </div>
               </button>
+            ) : activeTicket.scenePhoto ? (
+              <p className="text-xs text-slate-600">
+                Đã đính kèm tệp ảnh (<span className="font-mono">{activeTicket.scenePhoto}</span>).
+              </p>
             ) : (
               <p className="text-xs text-slate-400 italic">Không có ảnh hiện trường đính kèm.</p>
             )}
           </div>
 
           {/* Resolution & Parts (if completed or has resolution) */}
-          {(ticket.status === "Hoàn thành" || ticket.resolution) && (
+          {(activeTicket.status === "Hoàn thành" || activeTicket.resolution) && (
             <div className="mt-4 rounded-sm border border-success-200 bg-success-50/30 p-3.5 shadow-xs">
               <h4 className="text-xs font-bold uppercase tracking-wider text-success-800 mb-2">
                 Kết quả nghiệm thu kỹ thuật
               </h4>
-              {ticket.resolution ? (
+              {activeTicket.resolution ? (
                 <p className="text-xs text-slate-800 leading-relaxed font-medium bg-white p-2.5 rounded-sm border border-success-100">
-                  {ticket.resolution}
+                  {activeTicket.resolution}
                 </p>
               ) : (
                 <p className="text-xs text-slate-500 italic">Chưa có mô tả kết quả xử lý.</p>
               )}
-              {ticket.completedAt && (
+              {activeTicket.completedAt && (
                 <p className="mt-2 text-[11px] text-slate-500">
-                  Thời điểm hoàn thành: <span className="font-mono text-slate-700">{new Date(ticket.completedAt).toLocaleString("vi-VN")}</span>
+                  Thời điểm hoàn thành: <span className="font-mono text-slate-700">{new Date(activeTicket.completedAt).toLocaleString("vi-VN")}</span>
                 </p>
               )}
 
@@ -381,18 +497,18 @@ export function IncidentsPage({
               <div className="mt-3 pt-3 border-t border-success-100">
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-semibold text-slate-700">Ảnh nghiệm thu sau hoàn thành:</span>
-                  {ticket.completionPhoto && (
+                  {isDisplayableImageUrl(activeTicket.completionPhoto) && (
                     <span className="text-[11px] text-brand-600 font-medium">Bấm để phóng to</span>
                   )}
                 </div>
-                {ticket.completionPhoto ? (
+                {isDisplayableImageUrl(activeTicket.completionPhoto) ? (
                   <button
                     type="button"
                     className="group relative block w-full overflow-hidden rounded-sm border border-slate-200 bg-white hover:border-brand-500 transition-colors"
-                    onClick={() => setPreviewPhoto({ url: ticket.completionPhoto!, title: `Ảnh nghiệm thu: ${ticket.title} (${ticket.id})` })}
+                    onClick={() => setPreviewPhoto({ url: activeTicket.completionPhoto!, title: `Ảnh nghiệm thu: ${activeTicket.title} (${activeTicket.ticketCode || activeTicket.id})` })}
                   >
                     <img
-                      src={ticket.completionPhoto}
+                      src={activeTicket.completionPhoto}
                       alt="Ảnh nghiệm thu"
                       className="max-h-44 w-full object-contain mx-auto transition-transform group-hover:scale-105"
                     />
@@ -400,72 +516,75 @@ export function IncidentsPage({
                       Xem ảnh lớn
                     </div>
                   </button>
+                ) : activeTicket.completionPhoto ? (
+                  <p className="text-xs text-slate-600">
+                    Đã đính kèm tệp ảnh (<span className="font-mono">{activeTicket.completionPhoto}</span>).
+                  </p>
                 ) : (
                   <p className="text-xs text-slate-400 italic">Không có ảnh nghiệm thu sau hoàn thành.</p>
                 )}
               </div>
 
-              {/* Parts list & Costs */}
-              <div className="mt-3 pt-3 border-t border-success-100">
-                <h5 className="text-xs font-semibold text-slate-700 mb-2">Danh mục linh kiện thực tế:</h5>
-                {(ticket.parts && ticket.parts.length > 0) ? (
-                  <div className="overflow-x-auto rounded-sm border border-slate-200 bg-white">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                        <tr>
-                          <th className="p-2 font-semibold">Tên vật tư</th>
-                          <th className="p-2 font-semibold text-center">SL</th>
-                          <th className="p-2 font-semibold text-right">Đơn giá</th>
-                          <th className="p-2 font-semibold text-right">Thành tiền</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {ticket.parts.map((p, idx) => (
-                          <tr key={idx}>
-                            <td className="p-2 text-slate-900 font-medium">{p.name}</td>
-                            <td className="p-2 text-center font-mono text-slate-700">{p.quantity}</td>
-                            <td className="p-2 text-right font-mono text-slate-700">{money(p.unitCost)}</td>
-                            <td className="p-2 text-right font-mono font-semibold text-slate-900">{money(p.quantity * p.unitCost)}</td>
+              {/* Parts list & Costs (shown when present) */}
+              {((activeTicket.parts && activeTicket.parts.length > 0) || (activeTicket.cost ?? 0) > 0) && (
+                <div className="mt-3 pt-3 border-t border-success-100">
+                  <h5 className="text-xs font-semibold text-slate-700 mb-2">Danh mục linh kiện thực tế:</h5>
+                  {activeTicket.parts && activeTicket.parts.length > 0 ? (
+                    <div className="overflow-x-auto rounded-sm border border-slate-200 bg-white">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
+                          <tr>
+                            <th className="p-2 font-semibold">Tên vật tư</th>
+                            <th className="p-2 font-semibold text-center">SL</th>
+                            <th className="p-2 font-semibold text-right">Đơn giá</th>
+                            <th className="p-2 font-semibold text-right">Thành tiền</th>
                           </tr>
-                        ))}
-                      </tbody>
-                      <tfoot className="border-t border-slate-200 bg-slate-50 font-bold">
-                        <tr>
-                          <td colSpan={3} className="p-2 text-slate-700">Tổng chi phí vật tư:</td>
-                          <td className="p-2 text-right font-mono text-danger-600">
-                            {money(ticket.parts.reduce((sum, p) => sum + p.quantity * p.unitCost, 0))}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-                ) : (
-                  <div className="flex justify-between items-center text-xs text-slate-600 bg-white p-2.5 rounded-sm border border-slate-100">
-                    <span>Không sử dụng linh kiện thay thế</span>
-                    <span className="font-bold text-slate-900">Chi phí: {money(ticket.cost ?? 0)}</span>
-                  </div>
-                )}
-              </div>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {activeTicket.parts.map((p, idx) => (
+                            <tr key={idx}>
+                              <td className="p-2 text-slate-900 font-medium">{p.name}</td>
+                              <td className="p-2 text-center font-mono text-slate-700">{p.quantity}</td>
+                              <td className="p-2 text-right font-mono text-slate-700">{money(p.unitCost)}</td>
+                              <td className="p-2 text-right font-mono font-semibold text-slate-900">{money(p.quantity * p.unitCost)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot className="border-t border-slate-200 bg-slate-50 font-bold">
+                          <tr>
+                            <td colSpan={3} className="p-2 text-slate-700">Tổng chi phí vật tư:</td>
+                            <td className="p-2 text-right font-mono text-danger-600">
+                              {money(activeTicket.parts.reduce((sum, p) => sum + p.quantity * p.unitCost, 0))}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="flex justify-between items-center text-xs text-slate-600 bg-white p-2.5 rounded-sm border border-slate-100">
+                      <span>Chi phí vật tư</span>
+                      <span className="font-bold text-slate-900">{money(activeTicket.cost ?? 0)}</span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
-          {ticket.status !== "Hoàn thành" && (
+          {activeTicket.status !== "Hoàn thành" && (
             <div className="mt-6 rounded-sm border border-slate-200 bg-slate-50 p-4">
               <h3 className="font-heading text-sm font-bold text-slate-900">
                 Giao việc cho kỹ thuật viên
               </h3>
               <p className="mt-1 text-xs text-slate-500">
-                Chỉ định thợ phụ trách, cập nhật mức độ ưu tiên và đặt hạn hoàn thành (FR-18).
+                Chỉ định kỹ thuật viên phụ trách và đặt hạn hoàn thành (FR-18).
               </p>
               <div className="mt-4 space-y-3">
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    Cấp độ ưu tiên
+                <div className="flex items-center justify-between rounded-sm border border-slate-200 bg-white px-3 py-2">
+                  <span className="text-xs font-semibold text-slate-700">
+                    Cấp độ ưu tiên (theo phiếu báo)
                   </span>
-                  <PriorityPicker
-                    value={dispatchPriority}
-                    onChange={setDispatchPriority}
-                  />
-                </label>
+                  <PriorityTag priority={activeTicket.priority} />
+                </div>
 
                 <label className="block">
                   <span className="mb-1.5 block text-xs font-semibold text-slate-700">
@@ -474,91 +593,228 @@ export function IncidentsPage({
                   <select
                     className="focus-ring h-10 w-full rounded-sm border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-brand-500"
                     value={dispatchTech}
-                    onChange={(e) => setDispatchTech(e.target.value)}
+                    onChange={(e) => setDispatchTechDraft(e.target.value)}
                   >
                     <option value="">Chọn kỹ thuật viên</option>
                     {activeTechnicians.map((technician) => (
-                       <option key={technician.id} value={technician.id}>{technician.fullName}</option>
-                     ))}
-                   </select>
-                 </label>
+                      <option key={technician.id} value={technician.id}>{technician.fullName}</option>
+                    ))}
+                  </select>
+                </label>
 
-                 <label className="block">
-                   <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-semibold text-slate-700">
                     Hạn hoàn thành (Ngày chót)
                   </span>
                   <input
                     type="date"
                     className="focus-ring h-10 w-full rounded-sm border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-brand-500"
-                    min={new Date().toISOString().split("T")[0]}
+                    min={todayDateInput}
                     value={dispatchDeadline}
-                    onChange={(e) => setDispatchDeadline(e.target.value)}
+                    onChange={(e) => setDispatchDeadlineDraft(e.target.value)}
                     required
                   />
                 </label>
 
-                 <Button
-                   label="Xác nhận giao việc"
-                   className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-sm bg-brand-500 text-sm font-semibold text-white hover:bg-brand-600 active:translate-y-[1px]"
-                   onClick={async () => {
+                <Button
+                  label="Xác nhận giao việc"
+                  disabled={assignPending}
+                  className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-sm bg-brand-500 text-sm font-semibold text-white hover:bg-brand-600 active:translate-y-[1px] disabled:opacity-50"
+                  onClick={async () => {
                     const technician = activeTechnicians.find((item) => item.id === dispatchTech);
                     if (!technician || !dispatchDeadline) {
                       showToast("Vui lòng chọn kỹ thuật viên đang hoạt động và hạn xử lý.");
                       return;
                     }
                     const finalDeadline = formatDateInputToDisplay(dispatchDeadline);
+                    setAssignPending(true);
                     try {
-                      await onAssign(ticket.id, dispatchTech, dispatchPriority, finalDeadline);
-                      setTicket({ ...ticket, assigneeStaffId: dispatchTech, assignee: technician.fullName, priority: dispatchPriority, deadline: finalDeadline, status: ticket.status === "Chưa phân công" ? "Mới giao" : ticket.status });
-                      showToast(`Đã giao việc ${ticket.id} cho ${technician.fullName}`);
-                    } catch {
-                      showToast("Không thể giao việc. Vui lòng thử lại.");
+                      await onAssign(activeTicket.id, dispatchTech, activeTicket.priority, finalDeadline);
+                      setTicket({
+                        ...activeTicket,
+                        assigneeStaffId: dispatchTech,
+                        assignee: technician.fullName,
+                        deadline: finalDeadline,
+                        status: activeTicket.status === "Chưa phân công" ? "Mới giao" : activeTicket.status,
+                      });
+                      showToast(`Đã giao việc ${activeTicket.ticketCode || activeTicket.id} cho ${technician.fullName}`);
+                    } catch (err) {
+                      showToast(err instanceof Error ? err.message : "Không thể giao việc. Vui lòng thử lại.");
+                    } finally {
+                      setAssignPending(false);
                     }
-                   }}
-                 >
-                   <Icon name="check" className="size-4" />
-                   Giao việc cho kỹ thuật viên
-                 </Button>
-               </div>
-             </div>
-           )}
+                  }}
+                >
+                  <Icon name="check" className="size-4" />
+                  {assignPending ? "Đang lưu..." : "Giao việc cho kỹ thuật viên"}
+                </Button>
+              </div>
+            </div>
+          )}
         </Drawer>
       )}
 
-      {viol && (
+      {activeViol && (
         <Drawer
-          title={viol.tenant ?? viol.tenantName}
-          subtitle={`${viol.id}${viol.room ? ` · ${viol.room}` : ""}`}
-          onClose={() => setViol(null)}
+          title={activeViol.tenantName}
+          subtitle={`${activeViol.violationCode || activeViol.id}${activeViol.tenantCode ? ` · ${activeViol.tenantCode}` : ""}`}
+          onClose={() => {
+            setViol(null);
+            setEditingViol(false);
+            setConfirmDeleteViol(false);
+          }}
         >
-          <Badge tone={lvlTone(viol.level)}>
-            {viol.level}
-            {viol.fine ? ` · ${money(viol.fine)}` : ""}
+          <Badge tone={lvlTone(activeViol.level)}>
+            {activeViol.level}
+            {activeViol.fine ? ` · ${money(activeViol.fine)}` : ""}
           </Badge>
-          <dl className="mt-5 divide-y divide-slate-100 rounded-sm border border-slate-200 text-sm">
-            {[
-              ["Loại vi phạm", viol.type],
-              ["Ngày xảy ra", viol.date],
-              ["Người thuê", viol.tenantId],
-            ].map(([k, v]) => (
-              <div key={k} className="flex justify-between gap-4 px-4 py-4">
-                <dt className="text-slate-500">{k}</dt>
-                <dd className="font-medium text-slate-900">{v}</dd>
+          {editingViol ? (
+            <div className="mt-5 grid gap-4">
+              <label className="grid gap-1.5 text-sm font-medium text-slate-700">
+                Ngày xảy ra
+                <input
+                  type="date"
+                  className={inputCls}
+                  value={editViolForm.date}
+                  onChange={(e) => setEditViolForm({ ...editViolForm, date: e.target.value })}
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium text-slate-700">
+                Loại vi phạm
+                <select
+                  className={inputCls}
+                  value={editViolForm.type}
+                  onChange={(e) => setEditViolForm({ ...editViolForm, type: e.target.value })}
+                >
+                  {violationTypes.map((type) => <option key={type}>{type}</option>)}
+                </select>
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium text-slate-700">
+                Hình thức xử lý
+                <select
+                  className={inputCls}
+                  value={editViolForm.level}
+                  onChange={(e) => setEditViolForm({ ...editViolForm, level: e.target.value })}
+                >
+                  {["Nhắc nhở", "Cảnh cáo", "Phạt tiền"].map((level) => <option key={level}>{level}</option>)}
+                </select>
+              </label>
+              {editViolForm.level === "Phạt tiền" && (
+                <label className="grid gap-1.5 text-sm font-medium text-slate-700">
+                  Số tiền phạt (chỉ ghi nhận)
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    className={inputCls}
+                    value={editViolForm.fine}
+                    onChange={(e) => setEditViolForm({ ...editViolForm, fine: e.target.value })}
+                  />
+                </label>
+              )}
+              <label className="grid gap-1.5 text-sm font-medium text-slate-700">
+                Ghi chú
+                <textarea
+                  className={`${inputCls} h-24 py-3`}
+                  value={editViolForm.note}
+                  onChange={(e) => setEditViolForm({ ...editViolForm, note: e.target.value })}
+                />
+              </label>
+              <div className="flex gap-2">
+                <Button
+                  label="Hủy sửa"
+                  className="flex-1 h-10 rounded-sm border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  onClick={() => setEditingViol(false)}
+                >
+                  Hủy
+                </Button>
+                <Button
+                  label="Lưu thay đổi"
+                  disabled={updateViolationMutation.isPending}
+                  className="flex-1 h-10 rounded-sm bg-brand-500 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-50"
+                  onClick={submitEditViolation}
+                >
+                  {updateViolationMutation.isPending ? "Đang lưu..." : "Lưu thay đổi"}
+                </Button>
               </div>
-            ))}
-          </dl>
-          <p className="mt-5 rounded-sm bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
-            {viol.note}
-          </p>
-          <div className="mt-6 grid gap-2">
-            <Button
-              label="Đóng"
-              className="h-10 rounded-sm border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:translate-y-[1px]"
-              onClick={() => setViol(null)}
-            >
-              Đóng
-            </Button>
-          </div>
+            </div>
+          ) : (
+            <>
+              <dl className="mt-5 divide-y divide-slate-100 rounded-sm border border-slate-200 text-sm">
+                {[
+                  ["Loại vi phạm", activeViol.type],
+                  ["Ngày xảy ra", activeViol.date],
+                  [
+                    "Người thuê",
+                    `${activeViol.tenantName}${activeViol.tenantPhone ? ` · ${activeViol.tenantPhone}` : ""}`,
+                  ],
+                  ["Người lập", activeViol.issuedByStaffName || "—"],
+                ].map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-4 px-4 py-3.5">
+                    <dt className="text-slate-500">{k}</dt>
+                    <dd className="text-right font-medium text-slate-900">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-5 rounded-sm bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+                {violDetailLoading && !activeViol.note
+                  ? "Đang tải ghi chú..."
+                  : activeViol.note || "Không có ghi chú."}
+              </p>
+              <div className="mt-6 grid gap-2">
+                {!env.USE_MOCK && (
+                  <div className="flex gap-2">
+                    <Button
+                      label="Chỉnh sửa"
+                      className="flex-1 h-10 rounded-sm border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:translate-y-[1px]"
+                      onClick={() => {
+                        setEditViolForm({
+                          date: activeViol.occurredOn || parseDeadlineToDateInput(activeViol.date, todayDateInput),
+                          type: activeViol.type,
+                          level: activeViol.level,
+                          fine: activeViol.fine ? String(activeViol.fine) : "",
+                          note: activeViol.note,
+                        });
+                        setEditingViol(true);
+                        setConfirmDeleteViol(false);
+                      }}
+                    >
+                      Chỉnh sửa
+                    </Button>
+                    {confirmDeleteViol ? (
+                      <Button
+                        label="Xác nhận xóa"
+                        disabled={deleteViolationMutation.isPending}
+                        className="flex-1 h-10 rounded-sm bg-danger-600 text-sm font-semibold text-white hover:bg-danger-700 disabled:opacity-50"
+                        onClick={handleDeleteViolation}
+                      >
+                        {deleteViolationMutation.isPending ? "Đang xóa..." : "Xác nhận xóa"}
+                      </Button>
+                    ) : (
+                      <Button
+                        label="Xóa biên bản"
+                        className="flex-1 h-10 rounded-sm border border-danger-200 text-sm font-semibold text-danger-600 hover:bg-danger-50"
+                        onClick={() => setConfirmDeleteViol(true)}
+                      >
+                        Xóa biên bản
+                      </Button>
+                    )}
+                  </div>
+                )}
+                <Button
+                  label="Đóng"
+                  className="h-10 rounded-sm border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:translate-y-[1px]"
+                  onClick={() => {
+                    setViol(null);
+                    setEditingViol(false);
+                    setConfirmDeleteViol(false);
+                  }}
+                >
+                  Đóng
+                </Button>
+              </div>
+            </>
+          )}
         </Drawer>
       )}
 
@@ -618,10 +874,11 @@ export function IncidentsPage({
               </Button>
               <Button
                 label="Lưu"
-                className="h-10 rounded-sm bg-brand-500 px-5 text-sm font-semibold text-white hover:bg-brand-600 active:translate-y-[1px]"
+                disabled={createViolationMutation.isPending}
+                className="h-10 rounded-sm bg-brand-500 px-5 text-sm font-semibold text-white hover:bg-brand-600 active:translate-y-[1px] disabled:opacity-50"
                 onClick={submit}
               >
-                Ghi nhận vi phạm
+                {createViolationMutation.isPending ? "Đang lưu..." : "Ghi nhận vi phạm"}
               </Button>
             </div>
           </div>
