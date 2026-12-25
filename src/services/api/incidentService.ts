@@ -46,6 +46,17 @@ export function useAdminIncidents(
   });
 }
 
+export function useAdminTicket(
+  id?: string,
+  options?: { enabled?: boolean },
+) {
+  return useQuery({
+    queryKey: ["admin-incident", id],
+    queryFn: () => incidentApi.getAdminTicketById(id!),
+    enabled: (options?.enabled ?? true) && Boolean(id),
+  });
+}
+
 export function useAssignIncident(id: string) {
   const queryClient = useQueryClient();
 
@@ -53,6 +64,7 @@ export function useAssignIncident(id: string) {
     mutationFn: (payload) => incidentApi.assignIncident(id, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-incidents"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-incident", id] });
       queryClient.invalidateQueries({ queryKey: ["technician-incidents"] });
       queryClient.invalidateQueries({ queryKey: ["tenant-incidents"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] });
@@ -71,6 +83,17 @@ export function useTechnicianIncidents(
   });
 }
 
+export function useTechnicianTicket(
+  id?: string,
+  options?: { enabled?: boolean },
+) {
+  return useQuery({
+    queryKey: ["technician-incident", id],
+    queryFn: () => incidentApi.getTechnicianTicketById(id!),
+    enabled: (options?.enabled ?? true) && Boolean(id),
+  });
+}
+
 export function useStartIncident(id: string) {
   const queryClient = useQueryClient();
 
@@ -78,6 +101,7 @@ export function useStartIncident(id: string) {
     mutationFn: (payload) => incidentApi.startIncident(id, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["technician-incidents"] });
+      queryClient.invalidateQueries({ queryKey: ["technician-incident", id] });
       queryClient.invalidateQueries({ queryKey: ["admin-incidents"] });
       queryClient.invalidateQueries({ queryKey: ["tenant-incidents"] });
     },
@@ -91,6 +115,7 @@ export function useCompleteIncident(id: string) {
     mutationFn: (payload) => incidentApi.completeIncident(id, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["technician-incidents"] });
+      queryClient.invalidateQueries({ queryKey: ["technician-incident", id] });
       queryClient.invalidateQueries({ queryKey: ["admin-incidents"] });
       queryClient.invalidateQueries({ queryKey: ["tenant-incidents"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] });

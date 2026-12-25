@@ -73,6 +73,7 @@ export function toUiTicket(dto: IncidentTicket): Ticket {
 
   return {
     id: dto.id,
+    ticketCode: dto.ticketCode || undefined,
     reporterTenantId: dto.reporterTenantId ?? dto.tenantId ?? "",
     roomId: dto.roomId ?? "",
     bedId: dto.bedId ?? undefined,
