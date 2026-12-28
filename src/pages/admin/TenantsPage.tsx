@@ -12,6 +12,13 @@ import type { OnboardingInput, OnboardingResult, TenantRecord, ContractRecord } 
 import type { Invoice, RoomRecord } from "../../types/index.ts";
 import { useOnboard } from "../../services/api/roomService.ts";
 import { useTenants, useUpdateTenant, useResetTenantPassword } from "../../services/api/userService.ts";
+import { Badge } from "./common.tsx";
+import { env } from "../../config/env.ts";
+import { useAdminViolation, useAdminViolations } from "../../services/api/violationService.ts";
+import { toAdminViolationView, type AdminViolationView } from "../../utils/violationMapper.ts";
+
+const violationLevelTone = (level: AdminViolationView["level"]) =>
+  level === "Phạt tiền" ? "danger" : level === "Cảnh cáo" ? "warning" : "slate";
 
 const emptyTenantForm: {
   name: string;
@@ -58,6 +65,41 @@ export function TenantsPage({
   const [addOpen, setAddOpen] = useState(false);
   const [profileDraft, setProfileDraft] = useState<TenantRecord | null>(null);
   const [profileTab, setProfileTab] = useState("Thông tin cá nhân");
+  const [expandedViolationId, setExpandedViolationId] = useState<string | null>(null);
+  const {
+    data: tenantViolationsData,
+    isLoading: violationsLoading,
+    isError: violationsError,
+    error: violationsErrObj,
+    refetch: refetchViolations,
+  } = useAdminViolations(
+    selected ? { tenantId: selected.id, size: 100 } : undefined,
+    {
+      enabled:
+        !env.USE_MOCK &&
+        Boolean(selected?.id) &&
+        profileTab === "Kỷ luật & Vi phạm",
+    },
+  );
+  const {
+    data: expandedViolationDetail,
+    isFetching: expandedViolationLoading,
+  } = useAdminViolation(expandedViolationId ?? undefined, {
+    enabled: !env.USE_MOCK && Boolean(expandedViolationId),
+  });
+  const tenantViolations: AdminViolationView[] = env.USE_MOCK
+    ? []
+    : (tenantViolationsData?.content ?? tenantViolationsData?.items ?? []).map(
+        toAdminViolationView,
+      );
+  const totalViolationFine = tenantViolations.reduce(
+    (sum, item) => sum + (item.fine && item.fine > 0 ? item.fine : 0),
+    0,
+  );
+  const expandedViolationView =
+    expandedViolationDetail && !env.USE_MOCK
+      ? toAdminViolationView(expandedViolationDetail)
+      : null;
   const [query, setQuery] = useState("");
   const [roomFilter, setRoomFilter] = useState("Tất cả phòng");
   const [statusFilter, setStatusFilter] = useState("Tất cả trạng thái");
@@ -244,7 +286,10 @@ export function TenantsPage({
                 <tr
                   className="cursor-pointer hover:bg-slate-50"
                   key={tenant.id}
-                  onClick={() => setSelected(tenant)}
+                  onClick={() => {
+                    setSelected(tenant);
+                    setExpandedViolationId(null);
+                  }}
                 >
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-3">
@@ -490,6 +535,7 @@ export function TenantsPage({
           onClose={() => {
             setSelected(null);
             setProfileTab("Thông tin cá nhân");
+            setExpandedViolationId(null);
           }}
           wide
         >
@@ -507,7 +553,10 @@ export function TenantsPage({
                       : "border-transparent text-slate-500"
                   }`}
                   key={tab}
-                  onClick={() => setProfileTab(tab)}
+                  onClick={() => {
+                    setProfileTab(tab);
+                    setExpandedViolationId(null);
+                  }}
                 >
                   {tab}
                 </Button>
@@ -594,8 +643,107 @@ export function TenantsPage({
               </div>
             )}
             {profileTab === "Kỷ luật & Vi phạm" && (
-              <div className="space-y-2">
-                <p>API lịch sử vi phạm chưa được tích hợp.</p>
+              <div className="space-y-4">
+                {violationsLoading ? (
+                  <div className="rounded-sm border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
+                    Đang tải lịch sử vi phạm...
+                  </div>
+                ) : violationsError ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-danger-200 bg-danger-50 p-4 text-sm text-danger-700">
+                    <span>
+                      {violationsErrObj instanceof Error
+                        ? violationsErrObj.message
+                        : "Không thể tải lịch sử vi phạm."}
+                    </span>
+                    <Button
+                      className="h-8 rounded-sm border border-danger-200 bg-white px-3 text-xs font-semibold text-danger-700 hover:bg-danger-50"
+                      onClick={() => {
+                        void refetchViolations();
+                      }}
+                    >
+                      Thử lại
+                    </Button>
+                  </div>
+                ) : tenantViolations.length === 0 ? (
+                  <div className="rounded-sm border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
+                    Không có biên bản vi phạm nào.
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid gap-3 rounded-sm border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-2">
+                      <div>
+                        <div className="text-xs text-slate-500">Tổng số biên bản</div>
+                        <div className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+                          {tenantViolationsData?.totalElements ?? tenantViolations.length} biên bản
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-xs text-slate-500">Tổng tiền phạt ghi nhận</div>
+                        <div className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+                          {totalViolationFine > 0 ? money(totalViolationFine) : "0 đ"}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="divide-y divide-slate-100 rounded-sm border border-slate-200">
+                      {tenantViolations.map((item) => {
+                        const isExpanded = expandedViolationId === item.id;
+                        const detail =
+                          isExpanded && expandedViolationView?.id === item.id
+                            ? expandedViolationView
+                            : item;
+                        return (
+                          <div key={item.id} className="bg-white">
+                            <button
+                              type="button"
+                              className="flex w-full items-start justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-slate-50"
+                              onClick={() =>
+                                setExpandedViolationId(isExpanded ? null : item.id)
+                              }
+                            >
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono text-xs font-semibold text-brand-700">
+                                    {item.violationCode || item.id}
+                                  </span>
+                                  <span className="text-sm font-semibold text-slate-900">
+                                    {item.type}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                                  <span>Ngày xảy ra: {item.date || "—"}</span>
+                                  {item.issuedByStaffName && (
+                                    <span>Người lập: {item.issuedByStaffName}</span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                <Badge tone={violationLevelTone(item.level)}>
+                                  {item.level}
+                                  {item.fine && item.fine > 0 ? ` · ${money(item.fine)}` : ""}
+                                </Badge>
+                              </div>
+                            </button>
+                            {isExpanded && (
+                              <div className="border-t border-slate-100 bg-slate-50 px-4 py-3 text-xs text-slate-700 space-y-1.5">
+                                <div>
+                                  <span className="font-semibold text-slate-600">Ghi chú: </span>
+                                  {expandedViolationLoading && !detail.note
+                                    ? "Đang tải chi tiết..."
+                                    : detail.note || "Không có ghi chú."}
+                                </div>
+                                {detail.createdAt && (
+                                  <div className="text-slate-500">
+                                    Ngày ghi nhận: {detail.createdAt}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
