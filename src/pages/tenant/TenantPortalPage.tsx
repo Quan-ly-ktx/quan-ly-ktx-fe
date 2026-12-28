@@ -406,7 +406,6 @@ export function TenantPortal({
                         ) : <span>{doc.name} — Chưa có tệp</span>}
                       </div>
                     ))}
-                    {!item.documents?.some((doc) => doc.contractId === item.id) && <p className="mt-2 text-slate-500">Chưa có tài liệu hợp đồng.</p>}
                   </article>
                 ))}
               </section>

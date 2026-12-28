@@ -346,7 +346,7 @@ export function RoomPage({
                 <Icon name="file" className="size-3.5" />
                 Xem tài liệu hợp đồng ({contractDocuments.length} tệp)
               </Button>
-            ) : <p className="mt-3 text-xs text-slate-500">Chưa có tài liệu hợp đồng.</p>}
+            ) : null}
             <p className="mt-4 text-xs text-slate-500 leading-relaxed rounded-sm border border-slate-200 bg-slate-50 p-3">
               Khi có nhu cầu gia hạn hoặc trả phòng, vui lòng liên hệ Ban Quản lý KTX.
             </p>
