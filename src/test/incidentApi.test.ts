@@ -194,4 +194,88 @@ describe("incidentApi (aligned with KTX-55-56-58-59)", () => {
       ]),
     ).toBe(50000);
   });
+
+  it("completeIncident sends multipart FormData when resolutionImage File is provided", async () => {
+    const file = new File(["png"], "done.png", { type: "image/png" });
+    mockedApiClient.patch.mockResolvedValueOnce({
+      data: {
+        id: "inc-1",
+        status: "COMPLETED",
+        resolutionImageUrl: "/api/v1/technician/tickets/inc-1/resolution-image",
+      },
+    } as never);
+
+    const result = await incidentApi.completeIncident("inc-1", {
+      resolutionNote: "Đã thay bóng đèn",
+      resolutionImage: file,
+      parts: [{ name: "Bóng đèn", quantity: 1, unitPrice: 50000 }],
+    });
+
+    expect(mockedApiClient.patch).toHaveBeenCalledWith(
+      "/technician/tickets/inc-1/complete",
+      expect.any(FormData),
+      { headers: { "Content-Type": "multipart/form-data" } },
+    );
+    const formData = mockedApiClient.patch.mock.calls[0][1] as FormData;
+    expect(formData.get("data")).toBeInstanceOf(Blob);
+    expect(formData.get("resolutionImage")).toBe(file);
+    expect(result.resolutionImageUrl).toBe("/api/v1/technician/tickets/inc-1/resolution-image");
+  });
+
+  it("ticket image blob fetchers call role-scoped endpoints with responseType blob", async () => {
+    const blob = new Blob(["img"], { type: "image/png" });
+    mockedApiClient.get.mockResolvedValue({ data: blob } as never);
+
+    await expect(incidentApi.getAdminTicketReportImage("inc-1")).resolves.toBe(blob);
+    await expect(incidentApi.getAdminTicketResolutionImage("inc-1")).resolves.toBe(blob);
+    await expect(incidentApi.getTechnicianTicketReportImage("inc-1")).resolves.toBe(blob);
+    await expect(incidentApi.getTechnicianTicketResolutionImage("inc-1")).resolves.toBe(blob);
+    await expect(incidentApi.getTenantTicketReportImage("inc-1")).resolves.toBe(blob);
+    await expect(incidentApi.getTenantTicketResolutionImage("inc-1")).resolves.toBe(blob);
+
+    expect(mockedApiClient.get).toHaveBeenCalledWith("/admin/tickets/inc-1/report-image", {
+      responseType: "blob",
+    });
+    expect(mockedApiClient.get).toHaveBeenCalledWith("/admin/tickets/inc-1/resolution-image", {
+      responseType: "blob",
+    });
+    expect(mockedApiClient.get).toHaveBeenCalledWith("/technician/tickets/inc-1/report-image", {
+      responseType: "blob",
+    });
+    expect(mockedApiClient.get).toHaveBeenCalledWith(
+      "/technician/tickets/inc-1/resolution-image",
+      { responseType: "blob" },
+    );
+    expect(mockedApiClient.get).toHaveBeenCalledWith("/tenant/tickets/inc-1/report-image", {
+      responseType: "blob",
+    });
+    expect(mockedApiClient.get).toHaveBeenCalledWith("/tenant/tickets/inc-1/resolution-image", {
+      responseType: "blob",
+    });
+  });
+
+  it("ticket image upload helpers post multipart FormData with file field", async () => {
+    const file = new File(["jpg"], "scene.jpg", { type: "image/jpeg" });
+    mockedApiClient.post.mockResolvedValue({ data: { id: "inc-1" } } as never);
+
+    await incidentApi.uploadAdminTicketReportImage("inc-1", file);
+    await incidentApi.uploadAdminTicketResolutionImage("inc-1", file);
+    await incidentApi.uploadTechnicianTicketResolutionImage("inc-1", file);
+
+    expect(mockedApiClient.post).toHaveBeenCalledWith(
+      "/admin/tickets/inc-1/report-image",
+      expect.any(FormData),
+      { headers: { "Content-Type": "multipart/form-data" } },
+    );
+    expect(mockedApiClient.post).toHaveBeenCalledWith(
+      "/admin/tickets/inc-1/resolution-image",
+      expect.any(FormData),
+      { headers: { "Content-Type": "multipart/form-data" } },
+    );
+    expect(mockedApiClient.post).toHaveBeenCalledWith(
+      "/technician/tickets/inc-1/resolution-image",
+      expect.any(FormData),
+      { headers: { "Content-Type": "multipart/form-data" } },
+    );
+  });
 });
