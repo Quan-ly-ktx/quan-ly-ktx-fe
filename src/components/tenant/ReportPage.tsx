@@ -1,6 +1,11 @@
 import { useContext, useState } from "react";
 import type React from "react";
 import { Button, Drawer, Icon, Modal, PriorityPicker, PriorityTag } from "../common/index.ts";
+import { AuthBlobImage } from "../common/AuthBlobImage.tsx";
+import { env } from "../../config/env.ts";
+import { incidentApi } from "../../services/api/incidentApi.ts";
+import { useTenantTicket } from "../../services/api/incidentService.ts";
+import { isDirectImageUrl, toUiTicket } from "../../utils/incidentMapper.ts";
 import type { Priority, Ticket } from "../../types/incident.ts";
 import { TenantCtx, ticketTone } from "./tenantConstants.tsx";
 
@@ -42,6 +47,13 @@ export function ReportPage({
   const [pending, setPending] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [previewPhoto, setPreviewPhoto] = useState<{ url: string; title: string } | null>(null);
+  const { data: selectedTicketDetail } = useTenantTicket(selectedTicket?.id, {
+    enabled: !env.USE_MOCK && Boolean(selectedTicket?.id),
+  });
+  const activeTicket =
+    selectedTicket && selectedTicketDetail && !env.USE_MOCK
+      ? toUiTicket(selectedTicketDetail)
+      : selectedTicket;
   const valid = title.trim().length >= 3 && description.trim().length >= 10;
 
   const submit = async (event: React.FormEvent) => {
@@ -263,31 +275,31 @@ export function ReportPage({
       </div>
 
       {/* Ticket Detail Drawer */}
-      {selectedTicket && (
+      {activeTicket && (
         <Drawer
-          title={selectedTicket.title}
-          subtitle={`${selectedTicket.id} · Phòng ${selectedTicket.room}${selectedTicket.bed ? ` · Giường ${selectedTicket.bed}` : ""}`}
+          title={activeTicket.title}
+          subtitle={`${activeTicket.ticketCode || activeTicket.id} · Phòng ${activeTicket.room}${activeTicket.bed ? ` · Giường ${activeTicket.bed}` : ""}`}
           onClose={() => setSelectedTicket(null)}
         >
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`status-label ${ticketTone[selectedTicket.status].cls}`}>
-              {ticketTone[selectedTicket.status].label}
+            <span className={`status-label ${ticketTone[activeTicket.status].cls}`}>
+              {ticketTone[activeTicket.status].label}
             </span>
-            <PriorityTag priority={selectedTicket.priority} />
+            <PriorityTag priority={activeTicket.priority} />
           </div>
 
           <div className="mt-4 rounded-sm bg-slate-50 p-3.5 text-xs text-slate-700 leading-relaxed border border-slate-200">
             <p className="font-semibold text-slate-900 mb-1">Mô tả sự cố:</p>
-            <p>{selectedTicket.description}</p>
+            <p>{activeTicket.description}</p>
           </div>
 
           <dl className="mt-4 divide-y divide-slate-100 rounded-sm border border-slate-200 text-xs">
             {[
-              ["Vị trí", `Phòng ${selectedTicket.room}${selectedTicket.bed ? ` · Giường ${selectedTicket.bed}` : ""}`],
-              ["Hạng mục", selectedTicket.category],
-              ["Thời gian báo", selectedTicket.createdAt],
-              ["Kỹ thuật viên phụ trách", selectedTicket.assignee || "Đang chờ phân công"],
-              ["Hạn dự kiến", selectedTicket.deadline || "Đang cập nhật"],
+              ["Vị trí", `Phòng ${activeTicket.room}${activeTicket.bed ? ` · Giường ${activeTicket.bed}` : ""}`],
+              ["Hạng mục", activeTicket.category],
+              ["Thời gian báo", activeTicket.createdAt],
+              ["Kỹ thuật viên phụ trách", activeTicket.assignee || "Đang chờ phân công"],
+              ["Hạn dự kiến", activeTicket.deadline || "Đang cập nhật"],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-4 px-3 py-2.5">
                 <dt className="text-slate-500">{k}</dt>
@@ -302,30 +314,33 @@ export function ReportPage({
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
                 Ảnh hiện trường đã gửi
               </h4>
-              {selectedTicket.scenePhoto && (
+              {activeTicket.scenePhoto && (
                 <span className="text-[11px] text-brand-600 font-medium">Bấm để phóng to</span>
               )}
             </div>
-            {selectedTicket.scenePhoto ? (
-              <button
-                type="button"
-                className="group relative block w-full overflow-hidden rounded-sm border border-slate-200 bg-slate-100 hover:border-brand-500 transition-colors"
-                onClick={() =>
-                  setPreviewPhoto({
-                    url: selectedTicket.scenePhoto!,
-                    title: `Ảnh hiện trường: ${selectedTicket.title} (${selectedTicket.id})`,
-                  })
-                }
-              >
-                <img
-                  src={selectedTicket.scenePhoto}
+            {activeTicket.scenePhoto ? (
+              <div className="overflow-hidden rounded-sm border border-slate-200 bg-slate-100">
+                <AuthBlobImage
+                  fallbackSrc={
+                    isDirectImageUrl(activeTicket.scenePhoto) ? activeTicket.scenePhoto : undefined
+                  }
+                  fetcher={
+                    !env.USE_MOCK
+                      ? () => incidentApi.getTenantTicketReportImage(activeTicket.id)
+                      : null
+                  }
+                  depsKey={`tenant-ticket-report-${activeTicket.id}-${activeTicket.scenePhoto}`}
                   alt="Ảnh hiện trường"
                   className="max-h-48 w-full object-contain mx-auto transition-transform group-hover:scale-105"
+                  emptyLabel="Không có ảnh hiện trường đính kèm."
+                  onClick={(resolvedUrl) =>
+                    setPreviewPhoto({
+                      url: resolvedUrl,
+                      title: `Ảnh hiện trường: ${activeTicket.title} (${activeTicket.ticketCode || activeTicket.id})`,
+                    })
+                  }
                 />
-                <div className="absolute inset-0 bg-slate-950/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-semibold">
-                  Xem ảnh lớn
-                </div>
-              </button>
+              </div>
             ) : (
               <p className="text-xs text-slate-400 italic">Không có ảnh hiện trường đính kèm.</p>
             )}
@@ -336,22 +351,22 @@ export function ReportPage({
             <h4 className="text-xs font-bold uppercase tracking-wider text-success-800 mb-2">
               Kết quả sửa chữa & Nghiệm thu
             </h4>
-            {selectedTicket.resolution ? (
+            {activeTicket.resolution ? (
               <div className="rounded-sm bg-white p-3 border border-success-100 text-xs text-slate-800 leading-relaxed font-medium">
-                {selectedTicket.resolution}
+                {activeTicket.resolution}
               </div>
             ) : (
               <p className="text-xs text-slate-500 italic">
-                {selectedTicket.status === "Hoàn thành"
+                {activeTicket.status === "Hoàn thành"
                   ? "Đã hoàn thành sửa chữa."
                   : "Kỹ thuật viên đang xử lý. Chưa có báo cáo nghiệm thu hoàn thành."}
               </p>
             )}
-            {selectedTicket.completedAt && (
+            {activeTicket.completedAt && (
               <p className="mt-2 text-[11px] text-slate-500">
                 Thời điểm hoàn thành:{" "}
                 <span className="font-mono text-slate-700">
-                  {new Date(selectedTicket.completedAt).toLocaleString("vi-VN")}
+                  {new Date(activeTicket.completedAt).toLocaleString("vi-VN")}
                 </span>
               </p>
             )}
@@ -360,31 +375,36 @@ export function ReportPage({
             <div className="mt-3 pt-3 border-t border-success-100">
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-xs font-semibold text-slate-700">Ảnh nghiệm thu hoàn thành:</span>
-                {selectedTicket.completionPhoto && (
+                {activeTicket.completionPhoto && (
                   <span className="text-[11px] text-brand-600 font-medium">Bấm để phóng to</span>
                 )}
               </div>
-              {selectedTicket.completionPhoto ? (
-                <button
-                  type="button"
-                  className="group relative block w-full overflow-hidden rounded-sm border border-slate-200 bg-white hover:border-brand-500 transition-colors"
-                  onClick={() =>
-                    setPreviewPhoto({
-                      url: selectedTicket.completionPhoto!,
-                      title: `Ảnh nghiệm thu: ${selectedTicket.title} (${selectedTicket.id})`,
-                    })
-                  }
-                >
-                  <img
-                    src={selectedTicket.completionPhoto}
+              {activeTicket.completionPhoto ? (
+                <div className="overflow-hidden rounded-sm border border-slate-200 bg-white">
+                  <AuthBlobImage
+                    fallbackSrc={
+                      isDirectImageUrl(activeTicket.completionPhoto)
+                        ? activeTicket.completionPhoto
+                        : undefined
+                    }
+                    fetcher={
+                      !env.USE_MOCK
+                        ? () => incidentApi.getTenantTicketResolutionImage(activeTicket.id)
+                        : null
+                    }
+                    depsKey={`tenant-ticket-resolution-${activeTicket.id}-${activeTicket.completionPhoto}`}
                     alt="Ảnh nghiệm thu"
                     className="max-h-48 w-full object-contain mx-auto transition-transform group-hover:scale-105"
+                    emptyLabel="Không có ảnh nghiệm thu sau hoàn thành."
+                    onClick={(resolvedUrl) =>
+                      setPreviewPhoto({
+                        url: resolvedUrl,
+                        title: `Ảnh nghiệm thu: ${activeTicket.title} (${activeTicket.ticketCode || activeTicket.id})`,
+                      })
+                    }
                   />
-                  <div className="absolute inset-0 bg-slate-950/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-semibold">
-                    Xem ảnh lớn
-                  </div>
-                </button>
-              ) : selectedTicket.status === "Hoàn thành" ? (
+                </div>
+              ) : activeTicket.status === "Hoàn thành" ? (
                 <p className="text-xs text-slate-400 italic">Không có ảnh nghiệm thu sau hoàn thành.</p>
               ) : (
                 <p className="text-xs text-slate-400 italic">Chưa nghiệm thu.</p>

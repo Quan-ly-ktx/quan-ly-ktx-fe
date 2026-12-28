@@ -7,10 +7,12 @@ import {
   PageHeader,
   PriorityTag,
 } from "../../components/common/index.ts";
+import { AuthBlobImage } from "../../components/common/AuthBlobImage.tsx";
 import { money } from "../../utils/formatters.ts";
 import type { Priority, Ticket } from "../../types/index.ts";
 import { card, th, rowCls, inputCls, Badge, type Toast } from "./common.tsx";
 import { useTechnicians } from "../../services/api/userService.ts";
+import { incidentApi } from "../../services/api/incidentApi.ts";
 import { useAdminTicket } from "../../services/api/incidentService.ts";
 import {
   useAdminViolation,
@@ -19,7 +21,7 @@ import {
   useDeleteViolation,
   useUpdateViolation,
 } from "../../services/api/violationService.ts";
-import { toUiTicket } from "../../utils/incidentMapper.ts";
+import { isDirectImageUrl, toUiTicket } from "../../utils/incidentMapper.ts";
 import {
   toAdminViolationView,
   toCreateViolationRequest,
@@ -34,9 +36,6 @@ type IncidentViolation = AdminViolationView;
 const violationTypes = ["Về muộn", "Gây ồn", "Vệ sinh", "Khách ngoài", "Hút thuốc / cháy nổ", "Khác"];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const isDisplayableImageUrl = (src?: string): boolean =>
-  Boolean(src && /^(https?:\/\/|data:|blob:|\/)/i.test(src.trim()));
 
 const lvlTone = (l: IncidentViolation["level"]) =>
   l === "Phạt tiền" ? "danger" : l === "Cảnh cáo" ? "warning" : "slate";
@@ -446,29 +445,33 @@ export function IncidentsPage({
           <div className="mt-4 rounded-sm border border-slate-200 bg-white p-3.5 shadow-xs">
             <div className="flex items-center justify-between mb-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">Ảnh hiện trường sự cố</h4>
-              {isDisplayableImageUrl(activeTicket.scenePhoto) && (
+              {activeTicket.scenePhoto && (
                 <span className="text-[11px] text-brand-600 font-medium">Bấm ảnh để phóng to</span>
               )}
             </div>
-            {isDisplayableImageUrl(activeTicket.scenePhoto) ? (
-              <button
-                type="button"
-                className="group relative block w-full overflow-hidden rounded-sm border border-slate-200 bg-slate-100 hover:border-brand-500 transition-colors"
-                onClick={() => setPreviewPhoto({ url: activeTicket.scenePhoto!, title: `Ảnh hiện trường: ${activeTicket.title} (${activeTicket.ticketCode || activeTicket.id})` })}
-              >
-                <img
-                  src={activeTicket.scenePhoto}
+            {activeTicket.scenePhoto ? (
+              <div className="overflow-hidden rounded-sm border border-slate-200 bg-slate-100">
+                <AuthBlobImage
+                  fallbackSrc={
+                    isDirectImageUrl(activeTicket.scenePhoto) ? activeTicket.scenePhoto : undefined
+                  }
+                  fetcher={
+                    !env.USE_MOCK
+                      ? () => incidentApi.getAdminTicketReportImage(activeTicket.id)
+                      : null
+                  }
+                  depsKey={`admin-ticket-report-${activeTicket.id}-${activeTicket.scenePhoto}`}
                   alt="Ảnh hiện trường"
                   className="max-h-44 w-full object-contain mx-auto transition-transform group-hover:scale-105"
+                  emptyLabel="Không có ảnh hiện trường đính kèm."
+                  onClick={(resolvedUrl) =>
+                    setPreviewPhoto({
+                      url: resolvedUrl,
+                      title: `Ảnh hiện trường: ${activeTicket.title} (${activeTicket.ticketCode || activeTicket.id})`,
+                    })
+                  }
                 />
-                <div className="absolute inset-0 bg-slate-950/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-semibold">
-                  Xem ảnh lớn
-                </div>
-              </button>
-            ) : activeTicket.scenePhoto ? (
-              <p className="text-xs text-slate-600">
-                Đã đính kèm tệp ảnh (<span className="font-mono">{activeTicket.scenePhoto}</span>).
-              </p>
+              </div>
             ) : (
               <p className="text-xs text-slate-400 italic">Không có ảnh hiện trường đính kèm.</p>
             )}
@@ -497,29 +500,35 @@ export function IncidentsPage({
               <div className="mt-3 pt-3 border-t border-success-100">
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-semibold text-slate-700">Ảnh nghiệm thu sau hoàn thành:</span>
-                  {isDisplayableImageUrl(activeTicket.completionPhoto) && (
+                  {activeTicket.completionPhoto && (
                     <span className="text-[11px] text-brand-600 font-medium">Bấm để phóng to</span>
                   )}
                 </div>
-                {isDisplayableImageUrl(activeTicket.completionPhoto) ? (
-                  <button
-                    type="button"
-                    className="group relative block w-full overflow-hidden rounded-sm border border-slate-200 bg-white hover:border-brand-500 transition-colors"
-                    onClick={() => setPreviewPhoto({ url: activeTicket.completionPhoto!, title: `Ảnh nghiệm thu: ${activeTicket.title} (${activeTicket.ticketCode || activeTicket.id})` })}
-                  >
-                    <img
-                      src={activeTicket.completionPhoto}
+                {activeTicket.completionPhoto ? (
+                  <div className="overflow-hidden rounded-sm border border-slate-200 bg-white">
+                    <AuthBlobImage
+                      fallbackSrc={
+                        isDirectImageUrl(activeTicket.completionPhoto)
+                          ? activeTicket.completionPhoto
+                          : undefined
+                      }
+                      fetcher={
+                        !env.USE_MOCK
+                          ? () => incidentApi.getAdminTicketResolutionImage(activeTicket.id)
+                          : null
+                      }
+                      depsKey={`admin-ticket-resolution-${activeTicket.id}-${activeTicket.completionPhoto}`}
                       alt="Ảnh nghiệm thu"
                       className="max-h-44 w-full object-contain mx-auto transition-transform group-hover:scale-105"
+                      emptyLabel="Không có ảnh nghiệm thu sau hoàn thành."
+                      onClick={(resolvedUrl) =>
+                        setPreviewPhoto({
+                          url: resolvedUrl,
+                          title: `Ảnh nghiệm thu: ${activeTicket.title} (${activeTicket.ticketCode || activeTicket.id})`,
+                        })
+                      }
                     />
-                    <div className="absolute inset-0 bg-slate-950/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-semibold">
-                      Xem ảnh lớn
-                    </div>
-                  </button>
-                ) : activeTicket.completionPhoto ? (
-                  <p className="text-xs text-slate-600">
-                    Đã đính kèm tệp ảnh (<span className="font-mono">{activeTicket.completionPhoto}</span>).
-                  </p>
+                  </div>
                 ) : (
                   <p className="text-xs text-slate-400 italic">Không có ảnh nghiệm thu sau hoàn thành.</p>
                 )}

@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Button, Icon, PriorityTag } from "../common/index.ts";
+import { AuthBlobImage } from "../common/AuthBlobImage.tsx";
 import { money } from "../../utils/formatters.ts";
 import type { Ticket } from "../../types/index.ts";
 import { env } from "../../config/env.ts";
+import { incidentApi } from "../../services/api/incidentApi.ts";
+import { isDirectImageUrl } from "../../utils/incidentMapper.ts";
 import { statusStyle, where } from "./technicianConstants.ts";
-
-const isDisplayableImageUrl = (src?: string): boolean =>
-  Boolean(src && /^(https?:\/\/|data:|blob:|\/)/i.test(src.trim()));
 
 // Convert file to data URL for completion photo
 const readIncidentImage = (file: File): Promise<string> =>
@@ -26,7 +26,7 @@ export function TicketDetailPage({
   ticket: Ticket;
   onBack: () => void;
   onStart: () => void;
-  onComplete: (patch: Partial<Ticket>) => void;
+  onComplete: (patch: Partial<Ticket> & { resolutionImageFile?: File }) => void;
 }) {
   const [note, setNote] = useState("");
   const [parts, setParts] = useState<{ name: string; quantity: string; unitPrice: string }[]>([]);
@@ -113,13 +113,21 @@ export function TicketDetailPage({
             </div>
           </div>
 
-          {isDisplayableImageUrl(ticket.scenePhoto) ? (
-            <img src={ticket.scenePhoto} alt="Ảnh hiện trường" className="mt-3 max-h-64 rounded-sm object-contain" />
-          ) : ticket.scenePhoto ? (
-            <p className="mt-3 text-xs text-slate-500">
-              Đã đính kèm ảnh hiện trường (<span className="font-mono">{ticket.scenePhoto}</span>).
-            </p>
-          ) : null}
+          {ticket.scenePhoto && (
+            <div className="mt-3 overflow-hidden rounded-sm">
+              <AuthBlobImage
+                fallbackSrc={isDirectImageUrl(ticket.scenePhoto) ? ticket.scenePhoto : undefined}
+                fetcher={
+                  !env.USE_MOCK
+                    ? () => incidentApi.getTechnicianTicketReportImage(ticket.id)
+                    : null
+                }
+                depsKey={`tech-ticket-report-${ticket.id}-${ticket.scenePhoto}`}
+                alt="Ảnh hiện trường"
+                className="max-h-64 rounded-sm object-contain"
+              />
+            </div>
+          )}
         </div>
 
         <div className="rounded-sm border border-slate-200 bg-white p-4 shadow-xs">
@@ -199,7 +207,14 @@ export function TicketDetailPage({
               try {
                 const completionPhoto =
                   env.USE_MOCK && photo ? await readIncidentImage(photo) : undefined;
-                await onComplete({ resolution: note.trim(), completionPhoto, parts: lines, cost: total, completedAt: new Date().toISOString() });
+                await onComplete({
+                  resolution: note.trim(),
+                  completionPhoto,
+                  resolutionImageFile: photo ?? undefined,
+                  parts: lines,
+                  cost: total,
+                  completedAt: new Date().toISOString(),
+                });
               } catch (error) {
                 setErrorMsg(error instanceof Error ? error.message : "Không thể hoàn thành phiếu.");
               } finally { setPending(false); }
@@ -276,13 +291,23 @@ export function TicketDetailPage({
             <p className="mt-2 text-sm leading-6 text-slate-700">
               {ticket.resolution}
             </p>
-            {isDisplayableImageUrl(ticket.completionPhoto) ? (
-              <img src={ticket.completionPhoto} alt="Ảnh nghiệm thu" className="mt-3 max-h-64 rounded-sm object-contain" />
-            ) : ticket.completionPhoto ? (
-              <p className="mt-3 text-xs text-slate-500">
-                Đã đính kèm ảnh nghiệm thu (<span className="font-mono">{ticket.completionPhoto}</span>).
-              </p>
-            ) : null}
+            {ticket.completionPhoto && (
+              <div className="mt-3 overflow-hidden rounded-sm">
+                <AuthBlobImage
+                  fallbackSrc={
+                    isDirectImageUrl(ticket.completionPhoto) ? ticket.completionPhoto : undefined
+                  }
+                  fetcher={
+                    !env.USE_MOCK
+                      ? () => incidentApi.getTechnicianTicketResolutionImage(ticket.id)
+                      : null
+                  }
+                  depsKey={`tech-ticket-resolution-${ticket.id}-${ticket.completionPhoto}`}
+                  alt="Ảnh nghiệm thu"
+                  className="max-h-64 rounded-sm object-contain"
+                />
+              </div>
+            )}
             {ticket.parts?.map((part, index) => <p key={index} className="mt-1 text-sm">{part.name} · {part.quantity} × {money(part.unitCost)}</p>)}
             <div className="mt-3 flex justify-between border-t border-success-100 pt-3 text-sm">
               <span className="text-slate-500">Chi phí vật tư</span>

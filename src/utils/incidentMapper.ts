@@ -62,14 +62,19 @@ export function toApiIncidentPriority(priority: Priority): IncidentPriority {
   return PRIORITY_TO_API[priority] ?? "NORMAL";
 }
 
+export function isDirectImageUrl(src?: string): boolean {
+  return Boolean(src && /^(https?:\/\/|data:|blob:)/i.test(src.trim()));
+}
+
 export function toUiTicket(dto: IncidentTicket): Ticket {
   const parts = (dto.parts ?? []).map((p) => ({
     name: p.name,
     quantity: p.quantity,
     unitCost: p.unitPrice,
   }));
-  const firstScene = dto.reportImageFileKey ?? dto.attachments?.[0];
-  const firstCompletion = dto.resolutionImageFileKey ?? dto.completionImages?.[0];
+  const firstScene = dto.reportImageUrl ?? dto.reportImageFileKey ?? dto.attachments?.[0];
+  const firstCompletion =
+    dto.resolutionImageUrl ?? dto.resolutionImageFileKey ?? dto.completionImages?.[0];
 
   return {
     id: dto.id,
