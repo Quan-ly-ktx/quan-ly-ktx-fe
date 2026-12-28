@@ -499,7 +499,7 @@ export function RoomPage({
       {profileModalOpen && (
         <Modal
           title="Chỉnh sửa thông tin liên hệ"
-          description="Người thuê chỉ được phép chỉnh sửa số điện thoại, địa chỉ và thông tin liên hệ khẩn cấp theo SRS FR-06."
+          description="Người thuê chỉ được phép chỉnh sửa số điện thoại, địa chỉ và thông tin liên hệ khẩn cấp."
           onClose={() => setProfileModalOpen(false)}
         >
           <form

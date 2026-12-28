@@ -429,7 +429,7 @@ export function RoomsPage({
               Danh sách phòng trong kho lưu trữ
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              Các phòng này đã ngừng hoạt động và được bảo toàn mã phòng, giường và lịch sử theo SRS FR-04. Bấm "Khôi phục" để đưa lại vào sơ đồ ma trận.
+              Các phòng này đã ngừng hoạt động và được bảo toàn mã phòng, giường và lịch sử. Bấm "Khôi phục" để đưa lại vào sơ đồ ma trận.
             </p>
           </div>
           {archivedRooms.length === 0 ? (

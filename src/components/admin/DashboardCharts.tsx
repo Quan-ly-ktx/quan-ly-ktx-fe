@@ -104,7 +104,7 @@ export function DashboardCharts() {
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            Theo quy định SRS v3.4.1 (FR-20), biểu đồ sử dụng bộ số liệu minh họa độc lập và không làm thay đổi bốn KPI nghiệp vụ.
+            Biểu đồ sử dụng bộ số liệu minh họa độc lập và không làm thay đổi bốn KPI nghiệp vụ.
           </p>
         </div>
 

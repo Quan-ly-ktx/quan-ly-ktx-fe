@@ -585,7 +585,7 @@ export function IncidentsPage({
                 Giao việc cho kỹ thuật viên
               </h3>
               <p className="mt-1 text-xs text-slate-500">
-                Chỉ định kỹ thuật viên phụ trách và đặt hạn hoàn thành (FR-18).
+                Chỉ định kỹ thuật viên phụ trách và đặt hạn hoàn thành.
               </p>
               <div className="mt-4 space-y-3">
                 <div className="flex items-center justify-between rounded-sm border border-slate-200 bg-white px-3 py-2">

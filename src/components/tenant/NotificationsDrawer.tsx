@@ -22,7 +22,7 @@ export function NotificationsDrawer({
   return (
     <Drawer
       title="Hộp thư thông báo"
-      subtitle="Thông báo tự động phát sinh từ hệ thống nghiệp vụ (FR-27)"
+      subtitle="Thông báo tự động phát sinh từ hệ thống nghiệp vụ"
       onClose={onClose}
     >
       <div className="space-y-4">

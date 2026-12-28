@@ -197,7 +197,7 @@ export function TenantVehiclesPage({
             Quản lý phương tiện cá nhân
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-            Khai báo phương tiện và giấy đăng ký theo loại xe để Ban quản lý cấp thẻ giữ xe (FR-08).
+            Khai báo phương tiện và giấy đăng ký theo loại xe để Ban quản lý cấp thẻ giữ xe.
           </p>
         </div>
         {hasVehicle || !registrationAllowed ? (
@@ -310,7 +310,7 @@ export function TenantVehiclesPage({
       {vehicleChangeRequests.length > 0 && (
         <section className="mt-8 rounded-sm border border-slate-200 bg-white p-6 shadow-xs">
           <h2 className="font-heading text-lg font-bold text-slate-900 mb-2">
-            Lịch sử yêu cầu đổi phương tiện (FR-08)
+            Lịch sử yêu cầu đổi phương tiện
           </h2>
           <p className="text-xs text-slate-500 mb-4">
             Theo dõi tiến trình xét duyệt đổi xe giữ thẻ từ của Ban Quản lý.
@@ -514,7 +514,7 @@ export function TenantVehiclesPage({
 
             <div className="rounded-sm border border-brand-100 bg-brand-50 p-3 text-xs text-brand-900 leading-relaxed">
               <p>
-                <strong>Quy tắc đổi xe (FR-08):</strong> Phương tiện mới sẽ dùng chính mã thẻ vật lý{" "}
+                <strong>Quy tắc đổi xe:</strong> Phương tiện mới sẽ dùng chính mã thẻ vật lý{" "}
                 <strong className="font-mono text-brand-700">{selectedVehicle.cardCode}</strong> của xe hiện tại. Bạn không cần làm thủ tục thu hồi hay đổi thẻ mới. Trong thời gian chờ duyệt, xe cũ vẫn ra vào hầm bình thường.
               </p>
             </div>
@@ -784,7 +784,7 @@ export function TenantVehiclesPage({
                 {s === "ISSUED" && canRegister && (
                   <div className="rounded-sm border border-brand-200 bg-brand-50/50 p-4 text-xs space-y-2.5">
                     <span className="font-heading font-bold text-slate-900 uppercase">
-                      Nhu cầu đổi xe mới giữ nguyên thẻ (FR-08)
+                      Nhu cầu đổi xe mới giữ nguyên thẻ
                     </span>
                     {pendingChangeRequest ? (
                       <div className="rounded-sm bg-warning-50 border border-warning-200 p-3 text-warning-900 space-y-1">
