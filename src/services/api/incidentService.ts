@@ -22,6 +22,17 @@ export function useTenantIncidents(
   });
 }
 
+export function useTenantTicket(
+  id?: string,
+  options?: { enabled?: boolean },
+) {
+  return useQuery({
+    queryKey: ["tenant-incident", id],
+    queryFn: () => incidentApi.getTenantTicketById(id!),
+    enabled: (options?.enabled ?? true) && Boolean(id),
+  });
+}
+
 export function useCreateTenantIncident() {
   const queryClient = useQueryClient();
 
@@ -67,6 +78,7 @@ export function useAssignIncident(id: string) {
       queryClient.invalidateQueries({ queryKey: ["admin-incident", id] });
       queryClient.invalidateQueries({ queryKey: ["technician-incidents"] });
       queryClient.invalidateQueries({ queryKey: ["tenant-incidents"] });
+      queryClient.invalidateQueries({ queryKey: ["tenant-incident", id] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] });
     },
   });
@@ -104,6 +116,7 @@ export function useStartIncident(id: string) {
       queryClient.invalidateQueries({ queryKey: ["technician-incident", id] });
       queryClient.invalidateQueries({ queryKey: ["admin-incidents"] });
       queryClient.invalidateQueries({ queryKey: ["tenant-incidents"] });
+      queryClient.invalidateQueries({ queryKey: ["tenant-incident", id] });
     },
   });
 }
@@ -118,6 +131,7 @@ export function useCompleteIncident(id: string) {
       queryClient.invalidateQueries({ queryKey: ["technician-incident", id] });
       queryClient.invalidateQueries({ queryKey: ["admin-incidents"] });
       queryClient.invalidateQueries({ queryKey: ["tenant-incidents"] });
+      queryClient.invalidateQueries({ queryKey: ["tenant-incident", id] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] });
     },
   });

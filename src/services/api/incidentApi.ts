@@ -54,12 +54,14 @@ export interface IncidentTicket {
   technicianName?: string | null;
   assigneePhone?: string | null;
   reportImageFileKey?: string | null;
+  reportImageUrl?: string | null;
   attachments?: string[];
   deadlineAt?: string | null;
   dueDate?: string | null;
   resolutionNotes?: string | null;
   resolutionNote?: string | null;
   resolutionImageFileKey?: string | null;
+  resolutionImageUrl?: string | null;
   completionImages?: string[];
   parts?: IncidentPart[];
   totalPartsCost?: number;
@@ -142,6 +144,7 @@ export interface StartIncidentRequest {
 
 export interface CompleteIncidentRequest {
   resolutionNote: string;
+  resolutionImage?: File;
   completionImages?: string[];
   parts?: IncidentPartInput[];
 }
@@ -183,6 +186,22 @@ export const incidentApi = {
       .then((res) => res.data);
   },
 
+  getTenantTicketReportImage: (id: string): Promise<Blob> => {
+    return apiClient
+      .get<Blob>(`/tenant/tickets/${encodeURIComponent(id)}/report-image`, {
+        responseType: "blob",
+      })
+      .then((res) => res.data);
+  },
+
+  getTenantTicketResolutionImage: (id: string): Promise<Blob> => {
+    return apiClient
+      .get<Blob>(`/tenant/tickets/${encodeURIComponent(id)}/resolution-image`, {
+        responseType: "blob",
+      })
+      .then((res) => res.data);
+  },
+
   createTenantIncident: (payload: CreateIncidentRequest): Promise<IncidentTicket> => {
     const formData = new FormData();
     if (payload.roomId) formData.append("roomId", payload.roomId);
@@ -214,6 +233,42 @@ export const incidentApi = {
   getAdminTicketById: (id: string): Promise<IncidentTicket> => {
     return apiClient
       .get<IncidentTicket>(`/admin/tickets/${encodeURIComponent(id)}`)
+      .then((res) => res.data);
+  },
+
+  getAdminTicketReportImage: (id: string): Promise<Blob> => {
+    return apiClient
+      .get<Blob>(`/admin/tickets/${encodeURIComponent(id)}/report-image`, {
+        responseType: "blob",
+      })
+      .then((res) => res.data);
+  },
+
+  getAdminTicketResolutionImage: (id: string): Promise<Blob> => {
+    return apiClient
+      .get<Blob>(`/admin/tickets/${encodeURIComponent(id)}/resolution-image`, {
+        responseType: "blob",
+      })
+      .then((res) => res.data);
+  },
+
+  uploadAdminTicketReportImage: (id: string, file: File): Promise<IncidentTicket> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiClient
+      .post<IncidentTicket>(`/admin/tickets/${encodeURIComponent(id)}/report-image`, formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+      .then((res) => res.data);
+  },
+
+  uploadAdminTicketResolutionImage: (id: string, file: File): Promise<IncidentTicket> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiClient
+      .post<IncidentTicket>(`/admin/tickets/${encodeURIComponent(id)}/resolution-image`, formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
       .then((res) => res.data);
   },
 
@@ -292,6 +347,34 @@ export const incidentApi = {
       .then((res) => res.data);
   },
 
+  getTechnicianTicketReportImage: (id: string): Promise<Blob> => {
+    return apiClient
+      .get<Blob>(`/technician/tickets/${encodeURIComponent(id)}/report-image`, {
+        responseType: "blob",
+      })
+      .then((res) => res.data);
+  },
+
+  getTechnicianTicketResolutionImage: (id: string): Promise<Blob> => {
+    return apiClient
+      .get<Blob>(`/technician/tickets/${encodeURIComponent(id)}/resolution-image`, {
+        responseType: "blob",
+      })
+      .then((res) => res.data);
+  },
+
+  uploadTechnicianTicketResolutionImage: (id: string, file: File): Promise<IncidentTicket> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiClient
+      .post<IncidentTicket>(
+        `/technician/tickets/${encodeURIComponent(id)}/resolution-image`,
+        formData,
+        { headers: { "Content-Type": "multipart/form-data" } },
+      )
+      .then((res) => res.data);
+  },
+
   startIncident: (
     id: string,
     payload?: StartIncidentRequest,
@@ -307,13 +390,30 @@ export const incidentApi = {
   ): Promise<IncidentTicket> => {
     const normalizedParts = payload.parts ?? [];
     const totalPartsCost = calculateIncidentPartsTotal(normalizedParts);
+    const { resolutionImage, ...restPayload } = payload;
+    const jsonBody = {
+      ...restPayload,
+      resolutionNotes: payload.resolutionNote,
+      parts: normalizedParts,
+      totalPartsCost,
+    };
+
+    if (resolutionImage instanceof File) {
+      const formData = new FormData();
+      formData.append(
+        "data",
+        new Blob([JSON.stringify(jsonBody)], { type: "application/json" }),
+      );
+      formData.append("resolutionImage", resolutionImage);
+      return apiClient
+        .patch<IncidentTicket>(`/technician/tickets/${encodeURIComponent(id)}/complete`, formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        })
+        .then((res) => res.data);
+    }
+
     return apiClient
-      .patch<IncidentTicket>(`/technician/tickets/${encodeURIComponent(id)}/complete`, {
-        ...payload,
-        resolutionNotes: payload.resolutionNote,
-        parts: normalizedParts,
-        totalPartsCost,
-      })
+      .patch<IncidentTicket>(`/technician/tickets/${encodeURIComponent(id)}/complete`, jsonBody)
       .then((res) => res.data);
   },
 };
