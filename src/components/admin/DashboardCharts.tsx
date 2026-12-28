@@ -117,6 +117,7 @@ export function DashboardCharts() {
             value={selectedYear}
             onChange={(e) => setSelectedYear(Number(e.target.value))}
           >
+            <option value={2027}>Năm 2027</option>
             {DEMO_YEARS.map((y) => (
               <option key={y} value={y}>
                 Năm {y}
