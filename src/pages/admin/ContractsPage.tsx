@@ -262,7 +262,7 @@ export function ContractsPage({
       <PageHeader
         eyebrow="Hợp đồng"
         title="Vòng đời hợp đồng thuê"
-        description="Gia hạn bằng phụ lục, quản lý tài liệu và xác nhận bàn giao (FR-10 / FR-12 / FR-13)."
+        description="Gia hạn bằng phụ lục, quản lý tài liệu và xác nhận bàn giao."
       />
 
       {/* Stats Summary */}
@@ -499,7 +499,7 @@ export function ContractsPage({
                   </div>
                 </dl>
                 <p className="mt-3 text-[11px] text-slate-500 border-t border-slate-200/60 pt-2">
-                  * Giá thuê và tiền cọc được snapshot cố định tại thời điểm ký hợp đồng ban đầu theo quy tắc BR-03.
+                  * Giá thuê và tiền cọc được lưu cố định tại thời điểm ký hợp đồng ban đầu.
                 </p>
               </section>
             </div>
@@ -691,7 +691,7 @@ export function ContractsPage({
                 <div className="rounded-sm border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
                   <p className="font-semibold text-slate-900">Hợp đồng này đã được thanh lý.</p>
                   <p className="mt-1">
-                    Hợp đồng đã thanh lý không thể gia hạn thêm hoặc bàn giao lại. Dữ liệu công nợ và phương tiện cũ được bảo lưu theo quy tắc FR-13.
+                    Hợp đồng đã thanh lý không thể gia hạn thêm hoặc bàn giao lại. Dữ liệu công nợ và phương tiện cũ được bảo lưu.
                   </p>
                 </div>
               ) : (
@@ -699,7 +699,7 @@ export function ContractsPage({
                   {/* Renewal Section */}
                   <section className="rounded-sm border border-slate-200 bg-white p-4 shadow-xs">
                     <h3 className="font-heading text-sm font-bold text-slate-900 mb-1">
-                      Gia hạn hợp đồng (FR-12)
+                      Gia hạn hợp đồng
                     </h3>
                     <p className="text-xs text-slate-500 mb-3">
                       Gia hạn tạo phụ lục mới, snapshot theo giá phòng hiện hành. Hạn mới phải là ngày cuối tháng và sau hạn hiện tại ({selected.endDate}).
@@ -739,7 +739,7 @@ export function ContractsPage({
                   {/* Checkout Section */}
                   <section className="rounded-sm border border-slate-200 bg-white p-4 shadow-xs">
                     <h3 className="font-heading text-sm font-bold text-slate-900 mb-1">
-                      Bàn giao phòng & Thanh lý hợp đồng (FR-13)
+                      Bàn giao phòng & Thanh lý hợp đồng
                     </h3>
                     <p className="text-xs text-slate-500 mb-3">
                       Công nợ chưa tất toán được bảo lưu; thẻ xe chưa thu hồi sẽ tự động thu hồi. Vui lòng chọn trạng thái của giường sau bàn giao.

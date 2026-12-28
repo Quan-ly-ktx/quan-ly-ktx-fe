@@ -211,7 +211,7 @@ export function FinancialPage({
       <PageHeader
         eyebrow="Tài chính"
         title="Báo cáo thu – chi ghi nhận"
-        description="Báo cáo thu – chi ghi nhận và lợi nhuận ròng ước tính (FR-14)."
+        description="Báo cáo thu – chi ghi nhận và lợi nhuận ròng ước tính."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button label="Xuất XLSX" className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-sm border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:translate-y-[1px]" onClick={() => void exportReport("xlsx")}>

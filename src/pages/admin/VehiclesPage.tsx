@@ -315,7 +315,7 @@ export function VehiclesPage({
       <PageHeader
         eyebrow="Phương tiện"
         title="Quản lý phương tiện hầm xe"
-        description="Quản lý biển số, cấp phát mã thẻ từ vật lý, ảnh cà vẹt xe và kiểm soát trật tự an ninh hầm KTX (FR-08)."
+        description="Quản lý biển số, cấp phát mã thẻ từ vật lý, ảnh cà vẹt xe và kiểm soát trật tự an ninh hầm KTX."
       />
 
       <section className={card}>
@@ -539,7 +539,7 @@ export function VehiclesPage({
         <Modal
           wide
           title={`Chi tiết phương tiện ${viewing.plate || viewing.brand}`}
-          description="Thông tin thẻ xe, phương tiện, người thuê và ảnh cà vẹt xe (FR-08)."
+          description="Thông tin thẻ xe, phương tiện, người thuê và ảnh cà vẹt xe."
           onClose={() => setViewing(null)}
         >
           <VehicleDetail
@@ -676,7 +676,7 @@ export function VehiclesPage({
               />
             </label>
             <p className="text-[11px] text-slate-500">
-              * Theo quy định FR-08, Quản lý không cần upload tài liệu minh chứng khi từ chối. Hệ thống sẽ tự động gửi thông báo trong ứng dụng tới người thuê kèm lý do này.
+              * Quản lý không cần tải lên tài liệu minh chứng khi từ chối. Hệ thống sẽ tự động gửi thông báo trong ứng dụng tới người thuê kèm lý do này.
             </p>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
