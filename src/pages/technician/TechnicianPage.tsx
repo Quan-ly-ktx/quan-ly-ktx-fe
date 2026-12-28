@@ -23,7 +23,7 @@ export function TechnicianApp({
   initialProfile,
 }: {
   tickets: Ticket[];
-  onUpdate: (id: string, patch: Partial<Ticket>) => Promise<unknown>;
+  onUpdate: (id: string, patch: Partial<Ticket> & { resolutionImageFile?: File }) => Promise<unknown>;
   onLogout: () => void;
   showToast: (message: string) => void;
   staffId?: string;

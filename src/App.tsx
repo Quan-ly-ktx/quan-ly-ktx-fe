@@ -407,6 +407,7 @@ export default function App() {
                     : undefined;
                 await incidentApi.completeIncident(id, {
                   resolutionNote: patch.resolution ?? "Đã hoàn thành xử lý",
+                  resolutionImage: patch.resolutionImageFile,
                   completionImages: safeCompletionImage ? [safeCompletionImage] : undefined,
                   parts: (patch.parts ?? []).map((p) => ({
                     name: p.name,
@@ -421,6 +422,7 @@ export default function App() {
                 queryClient.invalidateQueries({ queryKey: ["admin-incidents"] }),
                 queryClient.invalidateQueries({ queryKey: ["admin-incident", id] }),
                 queryClient.invalidateQueries({ queryKey: ["tenant-incidents"] }),
+                queryClient.invalidateQueries({ queryKey: ["tenant-incident", id] }),
                 queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] }),
               ]);
             }
