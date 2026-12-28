@@ -214,11 +214,11 @@ export function FinancialPage({
         description="Báo cáo thu – chi ghi nhận và lợi nhuận ròng ước tính (FR-14)."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button label="Xuất XLSX" className="h-10 rounded-sm border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700" onClick={() => void exportReport("xlsx")}>
-              <Icon name="file" className="mr-1.5 size-4 text-slate-500" />Xuất XLSX
+            <Button label="Xuất XLSX" className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-sm border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:translate-y-[1px]" onClick={() => void exportReport("xlsx")}>
+              <Icon name="file" className="size-4 text-slate-500" />Xuất XLSX
             </Button>
-            <Button label="Xuất PDF" className="h-10 rounded-sm border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700" onClick={() => void exportReport("pdf")}>
-              <Icon name="file" className="mr-1.5 size-4 text-slate-500" />Xuất PDF
+            <Button label="Xuất PDF" className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-sm border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:translate-y-[1px]" onClick={() => void exportReport("pdf")}>
+              <Icon name="file" className="size-4 text-slate-500" />Xuất PDF
             </Button>
           </div>
         }

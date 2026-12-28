@@ -15,7 +15,7 @@ export function Select({
     <label className="relative block">
       <span className="sr-only">{label}</span>
       <select
-        className="focus-ring h-10 cursor-pointer appearance-none rounded-sm border border-slate-200 bg-white py-1.5 pl-3 pr-9 text-sm font-medium text-slate-800 shadow-xs outline-none focus:border-brand-500"
+        className="focus-ring h-10 w-full cursor-pointer appearance-none rounded-sm border border-slate-200 bg-white py-1.5 pl-3 pr-9 text-sm font-medium text-slate-800 shadow-xs outline-none focus:border-brand-500"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
