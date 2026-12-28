@@ -466,7 +466,7 @@ export function VehiclesPage({
                       <td className="px-6 py-4 text-right">
                         <div className="inline-flex items-center gap-1.5">
                           <Button
-                            className="h-8 rounded-sm border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            className="inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-sm border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                             onClick={() => setViewing(vehicle)}
                           >
                             Chi tiết

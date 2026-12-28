@@ -41,6 +41,7 @@ export default defineConfig(({ mode }) => {
         'src/test/*Api.test.ts',
         'src/test/authFlow.test.ts',
         'src/test/uiIntegration.test.tsx',
+        'src/test/tenantsViolationsTab.test.tsx',
       ],
     },
   }

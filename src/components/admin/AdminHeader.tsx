@@ -2,26 +2,6 @@ import { useState } from "react";
 import { Button, Icon } from "../common/index.ts";
 import { GlobalSearch } from "./GlobalSearch.tsx";
 import type { Invoice } from "../../types/index.ts";
-import type { TenantRecord } from "../../types/tenant.ts";
-import type { RoomRecord } from "../../types/room.ts";
-import type { IconName } from "../../types/shared.ts";
-
-const alerts = [
-  {
-    title: "Hóa đơn quá hạn trên 5 ngày",
-    detail: "12 người thuê · 18.400.000 đ",
-    time: "Cập nhật 10 phút trước",
-    icon: "receipt" as IconName,
-    tone: "danger",
-  },
-  {
-    title: "Rò rỉ nước tại phòng P.401",
-    detail: "Phiếu mới · Chưa phân công",
-    time: "Đã chờ 35 phút",
-    icon: "droplet" as IconName,
-    tone: "warning",
-  },
-];
 
 export function AdminHeader({
   onOpenSidebar,
@@ -38,7 +18,6 @@ export function AdminHeader({
   invoices?: Invoice[];
   userName?: string;
 }) {
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const displayName = userName?.trim() || "Quản lý";
   const initials = displayName
@@ -61,50 +40,6 @@ export function AdminHeader({
       <GlobalSearch onNavigate={onNavigate} invoices={invoices} />
 
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
-        <div className="relative">
-          <Button
-            label="Thông báo, có 3 thông báo mới"
-            className="relative grid size-9 place-items-center rounded-sm text-slate-600 hover:bg-slate-100"
-            onClick={() => setNotificationsOpen(!notificationsOpen)}
-          >
-            <Icon name="bell" />
-            <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-danger-600 ring-2 ring-white" />
-          </Button>
-          {notificationsOpen && (
-            <div className="absolute right-0 top-11 z-dropdown w-80 overflow-hidden rounded-sm border border-slate-200 bg-white shadow-md">
-              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                <span className="font-heading text-sm font-bold text-slate-900">
-                  Thông báo mới
-                </span>
-                <Button className="text-xs font-semibold text-brand-600 hover:text-brand-700">
-                  Đánh dấu đã đọc
-                </Button>
-              </div>
-              <div className="p-2">
-                {alerts.map((alert) => (
-                  <Button
-                    key={alert.title}
-                    className="flex w-full gap-2.5 rounded-sm p-2 text-left hover:bg-slate-50"
-                    onClick={() => setNotificationsOpen(false)}
-                  >
-                    <span className={`icon-box icon-box-${alert.tone} size-9`}>
-                      <Icon name={alert.icon} className="size-4" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-slate-800">
-                        {alert.title}
-                      </span>
-                      <span className="mt-1 block text-xs text-slate-500">
-                        {alert.time}
-                      </span>
-                    </span>
-                  </Button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-        <div className="mx-1 hidden h-7 w-px bg-slate-200 sm:block" />
         <div className="relative">
           <Button
             className="flex h-9 items-center gap-2 rounded-sm px-2 hover:bg-slate-100"
