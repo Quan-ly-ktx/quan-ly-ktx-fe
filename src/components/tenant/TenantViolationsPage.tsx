@@ -26,7 +26,7 @@ export function TenantViolationsPage({
           Lịch sử vi phạm nội quy
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-          Biên bản vi phạm do Ban Quản lý lập và lưu trữ trong hồ sơ cư trú cá nhân (BR-07 / FR-19).
+          Biên bản vi phạm do Ban Quản lý lập và lưu trữ trong hồ sơ cư trú cá nhân.
         </p>
       </section>
 
