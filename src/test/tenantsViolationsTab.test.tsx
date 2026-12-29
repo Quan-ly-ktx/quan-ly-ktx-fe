@@ -6,13 +6,14 @@ import type { TenantRecord } from "../types/tenant.ts";
 const mockUseTenants = vi.fn();
 const mockUseAdminViolations = vi.fn();
 const mockUseAdminViolation = vi.fn();
+const mockOnboardMutateAsync = vi.fn();
 
 vi.mock("../config/env.ts", () => ({
   env: { USE_MOCK: false },
 }));
 
 vi.mock("../services/api/roomService.ts", () => ({
-  useOnboard: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useOnboard: () => ({ mutateAsync: mockOnboardMutateAsync, isPending: false }),
 }));
 
 vi.mock("../services/api/userService.ts", () => ({
@@ -164,5 +165,64 @@ describe("TenantsPage - Kỷ luật & Vi phạm tab", () => {
     expect(screen.getByText("Lỗi kết nối máy chủ")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows onboarding with non-day-01 startDate", async () => {
+    mockOnboardMutateAsync.mockResolvedValueOnce({
+      tenant: sampleTenant,
+      contract: {},
+      account: {
+        username: "012345678909",
+        email: "tri@example.com",
+        phone: "0987654321",
+        initialPassword: "",
+      },
+    });
+
+    const showToast = vi.fn();
+    render(
+      <TenantsPage
+        rooms={[
+          {
+            id: "room-1",
+            code: "P.101",
+            floor: 1,
+            type: "4 giường",
+            gender: "Nam",
+            total: 4,
+            basePrice: 1500000,
+            amenities: [],
+            bedOverrides: {
+              G03: { id: "bed-3", roomId: "room-1", status: "AVAILABLE" },
+            },
+          },
+        ]}
+        showToast={showToast}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Tiếp nhận người thuê/i }));
+    fireEvent.change(screen.getByLabelText("Họ và tên"), { target: { value: "Tri" } });
+    fireEvent.change(screen.getByLabelText("Số điện thoại"), { target: { value: "0987654321" } });
+    fireEvent.change(screen.getByLabelText(/CCCD/), { target: { value: "012345678909" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "tri@example.com" } });
+    fireEvent.change(screen.getByLabelText("Địa chỉ thường trú"), { target: { value: "hcm" } });
+    fireEvent.change(screen.getByLabelText("Ngày bắt đầu"), { target: { value: "2026-12-29" } });
+    fireEvent.change(screen.getByLabelText("Ngày kết thúc"), { target: { value: "2027-01-31" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận tiếp nhận" }));
+
+    await vi.waitFor(() => {
+      expect(mockOnboardMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          idCardNumber: "012345678909",
+          bedId: "bed-3",
+          startDate: "2026-12-29",
+          endDate: "2027-01-31",
+          depositAmount: 1500000,
+        }),
+      );
+      expect(showToast).toHaveBeenCalledWith("Đã tiếp nhận và phát hành hóa đơn tháng đầu.");
+    });
   });
 });
