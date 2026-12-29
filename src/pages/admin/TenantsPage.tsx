@@ -146,9 +146,8 @@ export function TenantsPage({
     }).filter((slot) => slot.bedId && slot.status === "AVAILABLE" && isSlotAvailable(tenants, slot.roomId, slot.bedId)),
   );
 
-  const chosenSlot = availableSlots.find(
-    (slot) => slot.bedId === form.slot,
-  );
+  const chosenSlot =
+    availableSlots.find((slot) => slot.bedId === form.slot) ?? availableSlots[0];
 
   const createTenant = async () => {
     if (!chosenSlot?.bedId) return showToast("Vui lòng chọn vị trí thuê còn trống");
@@ -162,8 +161,8 @@ export function TenantsPage({
     if (!form.start || !form.end) {
       return showToast("Vui lòng chọn ngày bắt đầu và ngày kết thúc hợp đồng");
     }
-    if (!form.start.endsWith("-01")) {
-      return showToast("Ngày bắt đầu hợp đồng phải là ngày 01 đầu tháng");
+    if (form.end < form.start) {
+      return showToast("Ngày kết thúc hợp đồng không được trước ngày bắt đầu");
     }
     try {
       const submitted = {
@@ -364,7 +363,7 @@ export function TenantsPage({
       {addOpen && (
         <Modal
           title="Tiếp nhận và lập hợp đồng"
-          description="Chỉ tiếp nhận vào ngày 01; hợp đồng và hóa đơn tháng đầu được tạo cùng hồ sơ."
+          description="Hợp đồng và hóa đơn tháng đầu được tạo cùng hồ sơ người thuê."
           onClose={() => setAddOpen(false)}
           wide
         >
@@ -414,10 +413,33 @@ export function TenantsPage({
                 onChange={(event) => {
                   const cccd = event.target.value.replace(/\D/g, "").slice(0, 12);
                   const existing = tenants.find((tenant) => tenant.cccd === cccd);
-                  setForm(existing ? { ...form, cccd, name: existing.name, gender: existing.gender, phone: existing.phone, email: existing.email, address: existing.address } : { ...form, cccd });
+                  setForm(
+                    existing
+                      ? {
+                          ...form,
+                          cccd,
+                          name: existing.name,
+                          gender: existing.gender,
+                          phone: existing.phone,
+                          email: existing.email,
+                          address: existing.address || form.address,
+                        }
+                      : { ...form, cccd },
+                  );
                 }}
               />
-              {tenants.some((tenant) => tenant.cccd === form.cccd) && <span>Khách đã có hồ sơ; tài khoản cũ sẽ được sử dụng lại.</span>}
+              {(() => {
+                const existingTenant = tenants.find((tenant) => tenant.cccd === form.cccd);
+                if (!existingTenant) return null;
+                if (existingTenant.status !== "Đã trả phòng") {
+                  return (
+                    <span className="text-danger-600">
+                      Khách đang có hợp đồng chưa thanh lý ({existingTenant.status}); cần thanh lý hợp đồng cũ trước khi tiếp nhận lại.
+                    </span>
+                  );
+                }
+                return <span>Khách đã có hồ sơ; tài khoản cũ sẽ được sử dụng lại.</span>;
+              })()}
             </label>
             <label className="grid gap-1.5 text-xs font-semibold text-slate-700">
               Email
@@ -444,7 +466,7 @@ export function TenantsPage({
               Vị trí thuê còn trống
               <select
                 className="focus-ring h-10 rounded-sm border border-slate-200 bg-white px-3 text-sm"
-                value={form.slot}
+                value={chosenSlot?.bedId ?? ""}
                 onChange={(event) =>
                   setForm({ ...form, slot: event.target.value })
                 }
